@@ -246,10 +246,14 @@ class KadutGame {
       streetsG.appendChild(g);
     }
 
-    this.svg.append(defs, this.playAreaBgEl, clippedLayer, this.distLayerEl, streetsG);
+    this.svg.append(defs, this.playAreaBgEl, clippedLayer, this.distLayerEl);
+    clippedLayer.appendChild(streetsG);
   }
 
   private bindEvents(): void {
+    const unlockAudio = () => retroAudio.unlock();
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
     this.dropdownBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.setDropdownOpen(!this.dropdownOpen);
@@ -452,7 +456,7 @@ class KadutGame {
           : mode === 'single'
             ? new Set([singleCode])
             : new Set(ALL_DISTRICTS);
-    return mapData.streets.filter((s) => allowed.has(s.district)).length;
+    return mapData.streets.filter((s) => s.districts.some((d) => allowed.has(d))).length;
   }
 
   private applyAreaFilter(): void {
@@ -461,7 +465,7 @@ class KadutGame {
 
     for (const s of mapData.streets) {
       const g = this.groupById.get(s.id);
-      if (allowed.has(s.district)) {
+      if (s.districts.some((d) => allowed.has(d))) {
         this.activeStreetIds.add(s.id);
         g?.classList.remove('outside-area');
       } else {
