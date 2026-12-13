@@ -16,6 +16,11 @@ export interface DistrictFeature {
   paths: string[];
 }
 
+export interface ParkFeature {
+  d: string;
+  lvl: number;
+}
+
 export interface TurkuMapData {
   bounds: {
     width: number;
@@ -23,6 +28,7 @@ export interface TurkuMapData {
   };
   districts: DistrictFeature[];
   water: string[];
+  parks: ParkFeature[];
   buildings: string[];
   streets: StreetFeature[];
 }

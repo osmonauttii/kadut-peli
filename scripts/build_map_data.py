@@ -12,11 +12,13 @@ ALLOWED_LUOKKA = {
     'Kevyen liikenteen raitti', 'Puisto', 'Pyöräkatu', 'Kävelykatu'
 }
 EXCLUDED_LAJI = {
-    'Silta', 'Portaat', 'Tunneli', 'Alikulkukäytävä', 'Odotustila',
+    'Portaat', 'Alikulkukäytävä', 'Odotustila',
     'Tonttiliittymä', 'Tasoristeys', 'Vuokra-alue', 'Pelastustie/Huoltotie', 'Välikaista'
 }
-PRIMARY_LAJI = {'Ajorata', 'Joukkoliikennekatu', 'Pyöräkatu'}
-FALLBACK_LAJI = {'Yhdistetty kevyen liikenteen väylä', 'Kävelytie', 'Pyörätie', 'Jalkakäytävä'}
+PRIMARY_LAJI = {'Ajorata', 'Silta', 'Tunneli', 'Joukkoliikennekatu', 'Pyöräkatu'}
+PEDESTRIAN_LAJI = {'Yhdistetty kevyen liikenteen väylä', 'Kävelytie', 'Pyörätie'}
+FALLBACK_LAJI = {'Jalkakäytävä'}
+PARK_LAJI = {'Viheralue', 'Niitty', 'Leikkialue', 'Oleskelualue', 'Hiekkakenttä'}
 
 
 def point_in_ring(x: float, y: float, ring: list) -> bool:
@@ -82,12 +84,32 @@ def pts_to_path(pts: list[tuple[float, float]], closed: bool = False) -> str:
     return ''.join(parts)
 
 
+def min_dist_to_segments(px: float, py: float, segments: list[list[tuple[float, float]]]) -> float:
+    best = float('inf')
+    for seg in segments:
+        for i in range(len(seg) - 1):
+            ax, ay = seg[i]
+            bx, by = seg[i + 1]
+            dx, dy = bx - ax, by - ay
+            l2 = dx * dx + dy * dy
+            if l2 == 0:
+                d = math.hypot(px - ax, py - ay)
+            else:
+                t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / l2))
+                d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+            if d < best:
+                best = d
+    return best
+
+
 def main() -> None:
     districts_raw = json.load(open('/tmp/center_districts.json'))['features']
     keski_raw = json.load(open('/tmp/turku_keskilinjat.json'))['features']
     nimisto_raw = json.load(open('/tmp/turku_nimisto.json'))['features']
     buildings_raw = json.load(open('/tmp/turku_rakennukset_full.json'))['features']
     water_raw = json.load(open('/tmp/turku_vesi.json'))['features']
+    parks_raw = json.load(open('/tmp/turku_viheralueet.json'))['features']
+    elev_raw = json.load(open('/tmp/turku_korkeuspisteet.json'))['features']
 
     # Compute exact lon/lat bounds of target districts
     lons, lats = [], []
@@ -113,6 +135,10 @@ def main() -> None:
     scale = (width - 2 * pad) / lon_span
     height = round(lat_span * scale + 2 * pad, 1)
 
+    # Approximate meters per projected pixel
+    # 1 deg lat ~ 111320 m -> 1 px ~ 111320 / scale meters
+    px_per_meter = scale / 111320.0
+
     def proj(lon: float, lat: float) -> tuple[float, float]:
         x = (lon - min_lon) * cos_lat * scale + pad
         y = (max_lat - lat) * scale + pad
@@ -124,9 +150,8 @@ def main() -> None:
                 return d['properties']['Nimi_FIN']
         return None
 
-    # Build Finnish -> Swedish lookup and bridge exclusion set from active Nimisto
+    # Build Finnish -> Swedish lookup from active Nimisto (now including bridges & tunnels)
     fin_to_sve: dict[str, str] = {}
-    bridge_names: set[str] = set()
     for f in nimisto_raw:
         p = f['properties']
         nl = p.get('Nimiluokka') or ''
@@ -134,8 +159,6 @@ def main() -> None:
             continue
         fin = (p.get('Nimi_suomeksi') or '').strip()
         sve = (p.get('Nimi_ruotsiksi') or '').strip()
-        if p.get('Nimilaji') == 'Silta/kevyenliikenteensilta' and fin:
-            bridge_names.add(fin)
         if fin and sve and fin not in fin_to_sve:
             fin_to_sve[fin] = sve
 
@@ -144,9 +167,7 @@ def main() -> None:
     for f in keski_raw:
         p = f['properties']
         name = (p.get('Kadunnimi') or '').strip()
-        if not name or name == 'Ei tietoa' or name in bridge_names:
-            continue
-        if name.lower().endswith('silta') or name not in fin_to_sve:
+        if not name or name == 'Ei tietoa' or name not in fin_to_sve:
             continue
         laji = p.get('Katuosalaji') or ''
         luokka = p.get('ToiminnallinenLuokka') or ''
@@ -163,14 +184,29 @@ def main() -> None:
         if dist in TARGET_DISTRICTS:
             by_street[name].append((laji, luokka, dist, coords))
 
+    # Threshold in px (~14m) to detect pedestrian-only gaps (e.g. Yliopistonkatu kävelykatu)
+    gap_thresh_px = 14.0 * px_per_meter
+
     streets_out = []
     for idx, name in enumerate(sorted(by_street.keys())):
         segs = by_street[name]
-        # Prefer primary carriageway segments; fall back to pedestrian/park paths if none
         primary = [s for s in segs if s[0] in PRIMARY_LAJI]
-        chosen = primary if primary else [s for s in segs if s[0] in FALLBACK_LAJI]
-        if not chosen:
-            chosen = segs
+        chosen = list(primary)
+
+        if primary:
+            prim_proj = [[proj(c[0], c[1]) for c in s[3]] for s in primary]
+            # Add pedestrian/cycleway segments where there is no nearby carriageway (like Yliopistonkatu kävelykatu)
+            for s in segs:
+                if s[0] in PEDESTRIAN_LAJI:
+                    mid_c = s[3][len(s[3]) // 2]
+                    mx, my = proj(mid_c[0], mid_c[1])
+                    if min_dist_to_segments(mx, my, prim_proj) > gap_thresh_px:
+                        chosen.append(s)
+        else:
+            ped = [s for s in segs if s[0] in PEDESTRIAN_LAJI]
+            chosen = ped if ped else [s for s in segs if s[0] in FALLBACK_LAJI]
+            if not chosen:
+                chosen = segs
 
         dist_counts: dict[str, int] = defaultdict(int)
         luokka_counts: dict[str, int] = defaultdict(int)
@@ -216,7 +252,7 @@ def main() -> None:
             d_paths.append(pts_to_path(pts, closed=True))
         districts_out.append({'code': code, 'paths': d_paths})
 
-    # Buildings (keep within padded target bbox)
+    # Buildings strictly inside target districts
     buildings_out = []
     for b in buildings_raw:
         geom = b['geometry']
@@ -227,13 +263,70 @@ def main() -> None:
             ring = poly[0]
             cx = sum(c[0] for c in ring) / len(ring)
             cy = sum(c[1] for c in ring) / len(ring)
-            if not (min_lon - 0.001 <= cx <= max_lon + 0.001 and min_lat - 0.001 <= cy <= max_lat + 0.001):
+            if get_district(cx, cy) not in TARGET_DISTRICTS:
                 continue
             pts = rdp([proj(c[0], c[1]) for c in ring], 0.6)
             if len(pts) >= 3:
                 buildings_out.append(pts_to_path(pts, closed=True))
 
-    # Water polygons
+    # Elevation points (projected) for park contrast
+    elev_pts: list[tuple[float, float, float]] = []
+    for ep in elev_raw:
+        coords = ep['geometry']['coordinates']
+        try:
+            z = float(ep['properties'].get('Z-arvo', 0))
+        except (TypeError, ValueError):
+            continue
+        px, py = proj(coords[0], coords[1])
+        elev_pts.append((px, py, z))
+
+    def nearest_elev_level(px: float, py: float) -> int:
+        best_d2 = float('inf')
+        best_z = 8.0
+        for ex, ey, ez in elev_pts:
+            d2 = (px - ex) ** 2 + (py - ey) ** 2
+            if d2 < best_d2:
+                best_d2 = d2
+                best_z = ez
+        if best_z < 8.0:
+            return 0
+        if best_z < 16.0:
+            return 1
+        if best_z < 26.0:
+            return 2
+        return 3
+
+    # Parks strictly inside target districts with elevation level 0..3
+    parks_out = []
+    for pk in parks_raw:
+        p = pk['properties']
+        if p.get('Viheralueosalaji') not in PARK_LAJI:
+            continue
+        try:
+            area = float(p.get('LaskettuPintaAla', 0))
+        except (TypeError, ValueError):
+            area = 0.0
+        if area < 35.0:
+            continue
+        geom = pk['geometry']
+        polys = [geom['coordinates']] if geom['type'] == 'Polygon' else (
+            geom['coordinates'] if geom['type'] == 'MultiPolygon' else []
+        )
+        for poly in polys:
+            ring = poly[0]
+            cx = sum(c[0] for c in ring) / len(ring)
+            cy = sum(c[1] for c in ring) / len(ring)
+            if get_district(cx, cy) not in TARGET_DISTRICTS:
+                continue
+            pts = rdp([proj(c[0], c[1]) for c in ring], 0.8)
+            if len(pts) >= 3:
+                px, py = proj(cx, cy)
+                parks_out.append({
+                    'd': pts_to_path(pts, closed=True),
+                    'lvl': nearest_elev_level(px, py),
+                })
+
+    # Water polygons (keep those overlapping bbox; SVG clipPath clips them cleanly to districts)
     water_out = []
     for w in water_raw:
         geom = w['geometry']
@@ -241,7 +334,10 @@ def main() -> None:
             geom['coordinates'] if geom['type'] == 'MultiPolygon' else []
         )
         for poly in polys:
-            pts = rdp([proj(c[0], c[1]) for c in poly[0]], 0.6)
+            ring = poly[0]
+            if not any(min_lon - 0.005 <= c[0] <= max_lon + 0.005 and min_lat - 0.005 <= c[1] <= max_lat + 0.005 for c in ring):
+                continue
+            pts = rdp([proj(c[0], c[1]) for c in ring], 0.6)
             if len(pts) >= 3:
                 water_out.append(pts_to_path(pts, closed=True))
 
@@ -252,6 +348,7 @@ def main() -> None:
         'bounds': {'width': width, 'height': height},
         'districts': districts_out,
         'water': water_out,
+        'parks': parks_out,
         'buildings': buildings_out,
         'streets': streets_out,
     }
@@ -261,7 +358,10 @@ def main() -> None:
     size_kb = os.path.getsize(out_path) / 1024.0
     print(f'Wrote {out_path} ({size_kb:.1f} KB)')
     print(f'Bounds: {width}x{height}')
-    print(f'Districts: {len(districts_out)}, Water: {len(water_out)}, Buildings: {len(buildings_out)}, Streets: {len(streets_out)}')
+    print(f'Districts: {len(districts_out)}, Water: {len(water_out)}, Parks: {len(parks_out)}, Buildings: {len(buildings_out)}, Streets: {len(streets_out)}')
+    for check in ['Yliopistonkatu', 'Auransilta', 'Martinsilta', 'Myllysilta', 'Tuomiokirkkosilta', 'Teatterisilta']:
+        found = [s for s in streets_out if s['fi'] == check]
+        print(f'  Check {check}: {len(found)} -> {found[0]["sv"] if found else "MISSING"}, paths={len(found[0]["paths"]) if found else 0}')
 
 
 if __name__ == '__main__':
