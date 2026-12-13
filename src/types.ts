@@ -1,0 +1,28 @@
+export type Lang = 'fi' | 'sv';
+
+export interface StreetFeature {
+  id: number;
+  fi: string;
+  sv: string;
+  district: string;
+  kind: 'street' | 'park';
+  cx: number;
+  cy: number;
+  paths: string[];
+}
+
+export interface DistrictFeature {
+  code: string;
+  paths: string[];
+}
+
+export interface TurkuMapData {
+  bounds: {
+    width: number;
+    height: number;
+  };
+  districts: DistrictFeature[];
+  water: string[];
+  buildings: string[];
+  streets: StreetFeature[];
+}
