@@ -369,9 +369,60 @@ svg#map {
   box-shadow: 2px 2px 0 var(--border);
 }
 
-.street-group.dimmed {
+.street-group.outside-area {
+  display: none;
   pointer-events: none;
-  opacity: 0.18;
+}
+
+/* In-game topbar dropdown menu */
+.menu-dropdown {
+  position: relative;
+}
+
+.dropdown-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 170px;
+  background: var(--panel);
+  border: 2px solid var(--border);
+  box-shadow: 4px 4px 0 var(--border);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 30;
+}
+
+.dropdown-panel[hidden] {
+  display: none;
+}
+
+.dropdown-panel .btn {
+  width: 100%;
+  text-align: left;
+  box-shadow: none;
+}
+
+.primary-area-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.primary-area-btn {
+  padding: 10px 10px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.primary-area-sub {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.8;
 }
 
 /* Start & Menu Overlay */

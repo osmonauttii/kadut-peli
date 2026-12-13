@@ -33,6 +33,8 @@ export interface Strings {
   hintMaskLabel: string;
   helpHint: string;
   menuBtn: string;
+  mainMenuBtn: string;
+  subAreaLabel: string;
   backBtn: string;
   menuPlay: string;
   menuLang: string;
@@ -90,7 +92,9 @@ export const I18N: Record<Lang, Strings> = {
     legendMissed: 'Paljastettu',
     hintMaskLabel: 'Vihje:',
     helpHint: 'Rulla: zoom • Raahaa: liikuta • Klikkaa katua: arvaa',
-    menuBtn: 'VALIKKO',
+    menuBtn: '☰ VALIKKO',
+    mainMenuBtn: 'PÄÄVALIKKO',
+    subAreaLabel: 'Alamuodot',
     backBtn: '← TAKAISIN',
     menuPlay: 'PELAA',
     menuLang: 'KIELEN VALINTA',
@@ -101,10 +105,10 @@ export const I18N: Record<Lang, Strings> = {
     mode1Desc: 'Klikkaa katua ja kirjoita sen nimi.',
     lockedTitle: 'Lukittu pelimuoto',
     comingSoon: 'Tulossa myöhemmin',
-    areaLabel: 'ALUEEN RAJAUS',
-    areaAll: 'Kaikki (I–IV & VI–VIII)',
-    areaTaaPual: 'Tää pual (I–IV)',
-    areaToisPual: 'Tois pual (VI–VIII)',
+    areaLabel: 'PÄÄMUODOT',
+    areaAll: 'Kaikki kaupunginosat (I–IV & VI–VIII)',
+    areaTaaPual: 'TÄÄ PUAL (I–IV)',
+    areaToisPual: 'TOIS PUAL (VI–VIII)',
     areaSingle: 'Yksittäinen kaupunginosa',
     startGameBtn: 'ALOITA PELI',
     langScreenTitle: 'KIELEN VALINTA',
@@ -146,7 +150,9 @@ export const I18N: Record<Lang, Strings> = {
     legendMissed: 'Avslöjad',
     hintMaskLabel: 'Ledtråd:',
     helpHint: 'Hjul: zoom • Dra: flytta • Klicka gata: gissa',
-    menuBtn: 'MENY',
+    menuBtn: '☰ MENY',
+    mainMenuBtn: 'HUVUDMENY',
+    subAreaLabel: 'Underlägen',
     backBtn: '← TILLBAKA',
     menuPlay: 'SPELA',
     menuLang: 'SPRÅKVAL',
@@ -157,10 +163,10 @@ export const I18N: Record<Lang, Strings> = {
     mode1Desc: 'Klicka på en gata och skriv dess namn.',
     lockedTitle: 'Låst spelläge',
     comingSoon: 'Kommer senare',
-    areaLabel: 'OMRÅDESAVGRÄNSNING',
-    areaAll: 'Alla (I–IV & VI–VIII)',
-    areaTaaPual: 'Tää pual (I–IV)',
-    areaToisPual: 'Tois pual (VI–VIII)',
+    areaLabel: 'HUVUDLÄGEN',
+    areaAll: 'Alla stadsdelar (I–IV & VI–VIII)',
+    areaTaaPual: 'TÄÄ PUAL (I–IV)',
+    areaToisPual: 'TOIS PUAL (VI–VIII)',
     areaSingle: 'Enskild stadsdel',
     startGameBtn: 'STARTA SPEL',
     langScreenTitle: 'SPRÅKVAL',
