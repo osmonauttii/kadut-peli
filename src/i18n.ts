@@ -32,6 +32,29 @@ export interface Strings {
   legendMissed: string;
   hintMaskLabel: string;
   helpHint: string;
+  menuBtn: string;
+  backBtn: string;
+  menuPlay: string;
+  menuLang: string;
+  menuSettings: string;
+  menuSources: string;
+  chooseModeTitle: string;
+  mode1Title: string;
+  mode1Desc: string;
+  lockedTitle: string;
+  comingSoon: string;
+  areaLabel: string;
+  areaAll: string;
+  areaTaaPual: string;
+  areaToisPual: string;
+  areaSingle: string;
+  startGameBtn: string;
+  langScreenTitle: string;
+  settingsScreenTitle: string;
+  soundSettingLabel: string;
+  sourcesScreenTitle: string;
+  sourcesBody: string;
+  streetsCountLabel: (n: number) => string;
 }
 
 export const I18N: Record<Lang, Strings> = {
@@ -67,6 +90,29 @@ export const I18N: Record<Lang, Strings> = {
     legendMissed: 'Paljastettu',
     hintMaskLabel: 'Vihje:',
     helpHint: 'Rulla: zoom • Raahaa: liikuta • Klikkaa katua: arvaa',
+    menuBtn: 'VALIKKO',
+    backBtn: '← TAKAISIN',
+    menuPlay: 'PELAA',
+    menuLang: 'KIELEN VALINTA',
+    menuSettings: 'ASETUKSET',
+    menuSources: 'LÄHTEET',
+    chooseModeTitle: 'VALITSE PELIMUOTO',
+    mode1Title: '1. Nimeä kadut kartalta',
+    mode1Desc: 'Klikkaa katua ja kirjoita sen nimi.',
+    lockedTitle: 'Lukittu pelimuoto',
+    comingSoon: 'Tulossa myöhemmin',
+    areaLabel: 'ALUEEN RAJAUS',
+    areaAll: 'Kaikki (I–IV & VI–VIII)',
+    areaTaaPual: 'Tää pual (I–IV)',
+    areaToisPual: 'Tois pual (VI–VIII)',
+    areaSingle: 'Yksittäinen kaupunginosa',
+    startGameBtn: 'ALOITA PELI',
+    langScreenTitle: 'KIELEN VALINTA',
+    settingsScreenTitle: 'ASETUKSET',
+    soundSettingLabel: 'Retro-ääniefektit',
+    sourcesScreenTitle: 'LÄHTEET',
+    sourcesBody: 'Kartta- ja katuaineisto perustuu Turun kaupungin avoimeen paikkatietoon (Trimble OGC API Features: kaupunginosat, keskilinjat, nimistö, rakennukset, vesialueet, viheralueet ja korkeuspisteet), lisenssi CC BY 4.0.',
+    streetsCountLabel: (n) => `${n} katua`,
   },
   sv: {
     title: 'ÅBO // GATOR',
@@ -100,5 +146,28 @@ export const I18N: Record<Lang, Strings> = {
     legendMissed: 'Avslöjad',
     hintMaskLabel: 'Ledtråd:',
     helpHint: 'Hjul: zoom • Dra: flytta • Klicka gata: gissa',
+    menuBtn: 'MENY',
+    backBtn: '← TILLBAKA',
+    menuPlay: 'SPELA',
+    menuLang: 'SPRÅKVAL',
+    menuSettings: 'INSTÄLLNINGAR',
+    menuSources: 'KÄLLOR',
+    chooseModeTitle: 'VÄLJ SPELLÄGE',
+    mode1Title: '1. Namnge gator på kartan',
+    mode1Desc: 'Klicka på en gata och skriv dess namn.',
+    lockedTitle: 'Låst spelläge',
+    comingSoon: 'Kommer senare',
+    areaLabel: 'OMRÅDESAVGRÄNSNING',
+    areaAll: 'Alla (I–IV & VI–VIII)',
+    areaTaaPual: 'Tää pual (I–IV)',
+    areaToisPual: 'Tois pual (VI–VIII)',
+    areaSingle: 'Enskild stadsdel',
+    startGameBtn: 'STARTA SPEL',
+    langScreenTitle: 'SPRÅKVAL',
+    settingsScreenTitle: 'INSTÄLLNINGAR',
+    soundSettingLabel: 'Retro-ljudeffekter',
+    sourcesScreenTitle: 'KÄLLOR',
+    sourcesBody: 'Kart- och gatudata baseras på Åbo stads öppna geodata (Trimble OGC API Features: stadsdelar, mittlinjer, namnbestånd, byggnader, vattenområden, grönområden och höjdpunkter), licens CC BY 4.0.',
+    streetsCountLabel: (n) => `${n} gator`,
   },
 };

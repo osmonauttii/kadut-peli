@@ -7,6 +7,13 @@ import type { Lang, StreetFeature, TurkuMapData } from './types';
 const mapData = rawMapData as TurkuMapData;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+type AreaMode = 'all' | 'taa_pual' | 'tois_pual' | 'single';
+type MenuPage = 'home' | 'modes' | 'lang' | 'settings' | 'sources';
+
+const TAA_PUAL = new Set(['I', 'II', 'III', 'IV']);
+const TOIS_PUAL = new Set(['VI', 'VII', 'VIII']);
+const ALL_DISTRICTS = ['I', 'II', 'III', 'IV', 'VI', 'VII', 'VIII'];
+
 interface ViewBox {
   x: number;
   y: number;
@@ -16,6 +23,12 @@ interface ViewBox {
 
 class KadutGame {
   private lang: Lang = 'fi';
+  private areaMode: AreaMode = 'all';
+  private singleDistrict = 'VI';
+  private menuPage: MenuPage = 'home';
+  private menuOpen = true;
+
+  private activeStreetIds = new Set<number>();
   private solvedIds = new Set<number>();
   private wrongAttemptIds = new Set<number>();
   private revealedLetters = new Map<number, boolean[]>();
@@ -54,6 +67,9 @@ class KadutGame {
   private legendEls: Record<string, HTMLSpanElement> = {};
   private hintEl!: HTMLSpanElement;
   private letterHintEl!: HTMLSpanElement;
+  private menuBtn!: HTMLButtonElement;
+  private menuScreenEl!: HTMLDivElement;
+  private menuCardEl!: HTMLDivElement;
 
   constructor(root: HTMLElement) {
     for (const s of mapData.streets) {
@@ -70,8 +86,10 @@ class KadutGame {
     this.buildDOM(root);
     this.renderMapLayers();
     this.bindEvents();
+    this.applyAreaFilter();
     this.updateTexts();
     this.updateScore();
+    this.renderMenu();
   }
 
   private buildDOM(root: HTMLElement): void {
@@ -90,8 +108,12 @@ class KadutGame {
           <button type="button" class="btn" id="sound-btn"></button>
           <button type="button" class="btn danger" id="giveup-btn"></button>
           <button type="button" class="btn" id="newgame-btn"></button>
+          <button type="button" class="btn" id="menu-btn"></button>
         </div>
       </header>
+      <div class="menu-screen" id="menu-screen">
+        <div class="menu-card" id="menu-card"></div>
+      </div>
       <main class="stage" id="stage">
         <svg id="map" viewBox="0 0 ${mapData.bounds.width} ${mapData.bounds.height}" preserveAspectRatio="xMidYMid meet"></svg>
         <div class="map-hud-tl">
@@ -138,6 +160,9 @@ class KadutGame {
     this.resetBtn = root.querySelector('#zoom-reset')!;
     this.hintEl = root.querySelector('#hint-right')!;
     this.letterHintEl = root.querySelector('#letter-hint')!;
+    this.menuBtn = root.querySelector('#menu-btn')!;
+    this.menuScreenEl = root.querySelector('#menu-screen')!;
+    this.menuCardEl = root.querySelector('#menu-card')!;
     this.legendEls = {
       unsolved: root.querySelector('#leg-unsolved')!,
       selected: root.querySelector('#leg-selected')!,
@@ -242,6 +267,7 @@ class KadutGame {
 
     this.giveUpBtn.addEventListener('click', () => this.giveUp());
     this.newGameBtn.addEventListener('click', () => this.resetGame());
+    this.menuBtn.addEventListener('click', () => this.openMenu('home'));
 
     this.stage.querySelector('#zoom-in')!.addEventListener('click', () => this.zoomAtCenter(0.75));
     this.stage.querySelector('#zoom-out')!.addEventListener('click', () => this.zoomAtCenter(1.33));
@@ -392,6 +418,232 @@ class KadutGame {
     this.updateTexts();
     this.updateScore();
     this.updateTooltip();
+    if (this.menuOpen) this.renderMenu();
+  }
+
+  private getAllowedDistricts(): Set<string> {
+    if (this.areaMode === 'taa_pual') return TAA_PUAL;
+    if (this.areaMode === 'tois_pual') return TOIS_PUAL;
+    if (this.areaMode === 'single') return new Set([this.singleDistrict]);
+    return new Set(ALL_DISTRICTS);
+  }
+
+  private countStreetsFor(mode: AreaMode, singleCode = this.singleDistrict): number {
+    const allowed =
+      mode === 'taa_pual'
+        ? TAA_PUAL
+        : mode === 'tois_pual'
+          ? TOIS_PUAL
+          : mode === 'single'
+            ? new Set([singleCode])
+            : new Set(ALL_DISTRICTS);
+    return mapData.streets.filter((s) => allowed.has(s.district)).length;
+  }
+
+  private applyAreaFilter(): void {
+    const allowed = this.getAllowedDistricts();
+    this.activeStreetIds.clear();
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    for (const s of mapData.streets) {
+      const g = this.groupById.get(s.id);
+      if (allowed.has(s.district)) {
+        this.activeStreetIds.add(s.id);
+        g?.classList.remove('dimmed');
+        minX = Math.min(minX, s.cx);
+        minY = Math.min(minY, s.cy);
+        maxX = Math.max(maxX, s.cx);
+        maxY = Math.max(maxY, s.cy);
+      } else {
+        g?.classList.add('dimmed');
+      }
+    }
+
+    if (this.areaMode === 'all' || !Number.isFinite(minX)) {
+      this.initialViewBox = { x: 0, y: 0, w: mapData.bounds.width, h: mapData.bounds.height };
+    } else {
+      const pad = 110;
+      const w = Math.max(260, maxX - minX + pad * 2);
+      const h = Math.max(220, maxY - minY + pad * 2);
+      this.initialViewBox = { x: minX - pad, y: minY - pad, w, h };
+    }
+    this.viewBox = { ...this.initialViewBox };
+    this.applyViewBox();
+  }
+
+  private openMenu(page: MenuPage): void {
+    this.menuPage = page;
+    this.menuOpen = true;
+    this.menuScreenEl.hidden = false;
+    this.renderMenu();
+  }
+
+  private startGameFromMenu(): void {
+    this.menuOpen = false;
+    this.menuScreenEl.hidden = true;
+    this.applyAreaFilter();
+    this.resetGame();
+  }
+
+  private renderMenu(): void {
+    const t = I18N[this.lang];
+    const card = this.menuCardEl;
+
+    if (this.menuPage === 'home') {
+      card.innerHTML = `
+        <div class="menu-header">
+          <h2>${t.title}</h2>
+          <span class="menu-sub">${t.subtitle}</span>
+        </div>
+        <div class="menu-stack">
+          <button type="button" class="btn menu-btn active" data-nav="modes">▶ ${t.menuPlay}</button>
+          <button type="button" class="btn menu-btn" data-nav="lang">🌐 ${t.menuLang}</button>
+          <button type="button" class="btn menu-btn" data-nav="settings">⚙ ${t.menuSettings}</button>
+          <button type="button" class="btn menu-btn" data-nav="sources">ℹ ${t.menuSources}</button>
+        </div>
+      `;
+      card.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          retroAudio.playSelect();
+          this.menuPage = btn.dataset.nav as MenuPage;
+          this.renderMenu();
+        });
+      });
+      return;
+    }
+
+    if (this.menuPage === 'modes') {
+      const activeCount = this.countStreetsFor(this.areaMode, this.singleDistrict);
+      const distBtns = ALL_DISTRICTS.map(
+        (d) =>
+          `<button type="button" class="btn ${this.areaMode === 'single' && this.singleDistrict === d ? 'active' : ''}" data-dist="${d}">${d}</button>`
+      ).join('');
+      card.innerHTML = `
+        <div class="menu-header">
+          <h2>${t.chooseModeTitle}</h2>
+          <button type="button" class="btn" data-back>${t.backBtn}</button>
+        </div>
+        <div class="mode-grid">
+          <div class="mode-box">
+            <div class="mode-title">
+              <span>${t.mode1Title}</span>
+              <span>${t.streetsCountLabel(activeCount)}</span>
+            </div>
+            <div class="mode-desc">${t.mode1Desc}</div>
+            <div class="mode-desc"><strong>${t.areaLabel}</strong></div>
+            <div class="area-pills">
+              <button type="button" class="btn ${this.areaMode === 'all' ? 'active' : ''}" data-area="all">${t.areaAll}</button>
+              <button type="button" class="btn ${this.areaMode === 'taa_pual' ? 'active' : ''}" data-area="taa_pual">${t.areaTaaPual}</button>
+              <button type="button" class="btn ${this.areaMode === 'tois_pual' ? 'active' : ''}" data-area="tois_pual">${t.areaToisPual}</button>
+              <button type="button" class="btn ${this.areaMode === 'single' ? 'active' : ''}" data-area="single">${t.areaSingle}</button>
+            </div>
+            ${this.areaMode === 'single' ? `<div class="district-pills">${distBtns}</div>` : ''}
+            <button type="button" class="btn active" id="start-mode1">${t.startGameBtn}</button>
+          </div>
+          <div class="mode-box locked">
+            <div class="mode-title"><span>🔒 ${t.lockedTitle}</span><span>${t.comingSoon}</span></div>
+          </div>
+          <div class="mode-box locked">
+            <div class="mode-title"><span>🔒 ${t.lockedTitle}</span><span>${t.comingSoon}</span></div>
+          </div>
+          <div class="mode-box locked">
+            <div class="mode-title"><span>🔒 ${t.lockedTitle}</span><span>${t.comingSoon}</span></div>
+          </div>
+        </div>
+      `;
+      card.querySelector('[data-back]')!.addEventListener('click', () => {
+        retroAudio.playSelect();
+        this.menuPage = 'home';
+        this.renderMenu();
+      });
+      card.querySelectorAll<HTMLButtonElement>('[data-area]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          retroAudio.playSelect();
+          this.areaMode = btn.dataset.area as AreaMode;
+          this.renderMenu();
+        });
+      });
+      card.querySelectorAll<HTMLButtonElement>('[data-dist]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          retroAudio.playSelect();
+          this.areaMode = 'single';
+          this.singleDistrict = btn.dataset.dist!;
+          this.renderMenu();
+        });
+      });
+      card.querySelector('#start-mode1')!.addEventListener('click', () => {
+        retroAudio.playSelect();
+        this.startGameFromMenu();
+      });
+      return;
+    }
+
+    if (this.menuPage === 'lang') {
+      card.innerHTML = `
+        <div class="menu-header">
+          <h2>${t.langScreenTitle}</h2>
+          <button type="button" class="btn" data-back>${t.backBtn}</button>
+        </div>
+        <div class="menu-stack">
+          <button type="button" class="btn menu-btn ${this.lang === 'fi' ? 'active' : ''}" data-setlang="fi">${t.langFi}</button>
+          <button type="button" class="btn menu-btn ${this.lang === 'sv' ? 'active' : ''}" data-setlang="sv">${t.langSv}</button>
+        </div>
+      `;
+      card.querySelector('[data-back]')!.addEventListener('click', () => {
+        retroAudio.playSelect();
+        this.menuPage = 'home';
+        this.renderMenu();
+      });
+      card.querySelectorAll<HTMLButtonElement>('[data-setlang]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.setLanguage(btn.dataset.setlang as Lang);
+          retroAudio.playSelect();
+        });
+      });
+      return;
+    }
+
+    if (this.menuPage === 'settings') {
+      card.innerHTML = `
+        <div class="menu-header">
+          <h2>${t.settingsScreenTitle}</h2>
+          <button type="button" class="btn" data-back>${t.backBtn}</button>
+        </div>
+        <div class="setting-row">
+          <span>${t.soundSettingLabel}</span>
+          <button type="button" class="btn ${retroAudio.enabled ? 'active' : ''}" id="toggle-sound-menu">${retroAudio.enabled ? t.soundOn : t.soundOff}</button>
+        </div>
+      `;
+      card.querySelector('[data-back]')!.addEventListener('click', () => {
+        retroAudio.playSelect();
+        this.menuPage = 'home';
+        this.renderMenu();
+      });
+      card.querySelector('#toggle-sound-menu')!.addEventListener('click', () => {
+        retroAudio.enabled = !retroAudio.enabled;
+        if (retroAudio.enabled) retroAudio.playSelect();
+        this.updateTexts();
+        this.renderMenu();
+      });
+      return;
+    }
+
+    // sources
+    card.innerHTML = `
+      <div class="menu-header">
+        <h2>${t.sourcesScreenTitle}</h2>
+        <button type="button" class="btn" data-back>${t.backBtn}</button>
+      </div>
+      <p class="sources-text">${t.sourcesBody}</p>
+    `;
+    card.querySelector('[data-back]')!.addEventListener('click', () => {
+      retroAudio.playSelect();
+      this.menuPage = 'home';
+      this.renderMenu();
+    });
   }
 
   private streetName(s: StreetFeature): string {
@@ -399,6 +651,7 @@ class KadutGame {
   }
 
   private selectStreet(id: number): void {
+    if (!this.activeStreetIds.has(id)) return;
     const s = this.streetById.get(id);
     if (!s) return;
 
@@ -458,9 +711,9 @@ class KadutGame {
       this.updateLetterHint();
       this.updateTooltip();
 
-      if (this.solvedIds.size === mapData.streets.length) {
+      if (this.solvedIds.size === this.activeStreetIds.size) {
         retroAudio.playWin();
-        this.setPrompt(t.winMsg(mapData.streets.length), 'ok');
+        this.setPrompt(t.winMsg(this.activeStreetIds.size), 'ok');
       } else {
         retroAudio.playCorrect();
         this.setPrompt(t.correctMsg(this.streetName(s)), 'ok');
@@ -497,7 +750,7 @@ class KadutGame {
       this.selectedId = null;
     }
     for (const s of mapData.streets) {
-      if (!this.solvedIds.has(s.id)) {
+      if (this.activeStreetIds.has(s.id) && !this.solvedIds.has(s.id)) {
         this.groupById.get(s.id)?.classList.add('missed');
       }
     }
@@ -505,7 +758,7 @@ class KadutGame {
     this.inputEl.disabled = true;
     this.submitBtn.disabled = true;
     const t = I18N[this.lang];
-    this.setPrompt(t.giveUpMsg(this.solvedIds.size, mapData.streets.length), 'err');
+    this.setPrompt(t.giveUpMsg(this.solvedIds.size, this.activeStreetIds.size), 'err');
     this.updateLetterHint();
     this.updateTooltip();
   }
@@ -554,7 +807,7 @@ class KadutGame {
 
   private updateScore(): void {
     const t = I18N[this.lang];
-    this.scoreEl.textContent = `${t.scoreLabel}: ${this.solvedIds.size} / ${mapData.streets.length}`;
+    this.scoreEl.textContent = `${t.scoreLabel}: ${this.solvedIds.size} / ${this.activeStreetIds.size}`;
   }
 
   private updateTooltip(): void {
@@ -587,6 +840,7 @@ class KadutGame {
     this.soundBtn.textContent = retroAudio.enabled ? t.soundOn : t.soundOff;
     this.giveUpBtn.textContent = t.giveUp;
     this.newGameBtn.textContent = t.newGame;
+    this.menuBtn.textContent = t.menuBtn;
     this.resetBtn.textContent = t.resetView;
     this.inputEl.placeholder = t.inputPlaceholder;
     this.submitBtn.textContent = t.submit;
@@ -599,7 +853,7 @@ class KadutGame {
     this.updateLetterHint();
 
     if (this.revealed) {
-      this.setPrompt(t.giveUpMsg(this.solvedIds.size, mapData.streets.length), 'err');
+      this.setPrompt(t.giveUpMsg(this.solvedIds.size, this.activeStreetIds.size), 'err');
     } else if (this.selectedId === null) {
       this.setPrompt(t.promptEmpty, '');
     } else {

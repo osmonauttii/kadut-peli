@@ -369,6 +369,139 @@ svg#map {
   box-shadow: 2px 2px 0 var(--border);
 }
 
+.street-group.dimmed {
+  pointer-events: none;
+  opacity: 0.18;
+}
+
+/* Start & Menu Overlay */
+.menu-screen {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.menu-screen[hidden] {
+  display: none;
+}
+
+.menu-card {
+  width: 100%;
+  max-width: 560px;
+  background: var(--panel);
+  border: 3px solid var(--border);
+  box-shadow: 6px 6px 0 var(--border);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.menu-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 2px solid var(--border);
+  padding-bottom: 10px;
+}
+
+.menu-header h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+.menu-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.menu-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.menu-btn {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  font-size: 14px;
+}
+
+.mode-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mode-box {
+  border: 2px solid var(--border);
+  background: #ffffff;
+  padding: 12px;
+  box-shadow: 3px 3px 0 var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mode-box.locked {
+  background: #ebe9e1;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.mode-title {
+  font-weight: 800;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mode-desc {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.area-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.district-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.sources-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 /* Bottom Guess Bar */
 .guessbar {
   display: flex;
