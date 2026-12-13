@@ -5,6 +5,7 @@ export interface StreetFeature {
   fi: string;
   sv: string;
   district: string;
+  districts: string[];
   kind: 'street' | 'park';
   cx: number;
   cy: number;

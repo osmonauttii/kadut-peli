@@ -16,7 +16,7 @@ EXCLUDED_LAJI = {
     'Tonttiliittymä', 'Tasoristeys', 'Vuokra-alue', 'Pelastustie/Huoltotie', 'Välikaista'
 }
 PRIMARY_LAJI = {'Ajorata', 'Silta', 'Tunneli', 'Joukkoliikennekatu', 'Pyöräkatu'}
-PEDESTRIAN_LAJI = {'Yhdistetty kevyen liikenteen väylä', 'Kävelytie', 'Pyörätie'}
+PEDESTRIAN_LAJI = {'Yhdistetty kevyen liikenteen väylä', 'Kävelytie', 'Pyörätie', 'Jalkakäytävä'}
 FALLBACK_LAJI = {'Jalkakäytävä'}
 PARK_LAJI = {'Viheralue', 'Niitty', 'Leikkialue', 'Oleskelualue', 'Hiekkakenttä'}
 
@@ -162,8 +162,9 @@ def main() -> None:
         if fin and sve and fin not in fin_to_sve:
             fin_to_sve[fin] = sve
 
-    # Group street segments by street name
+    # Group street segments by street name (also allow Tori/Aukio segments if the street has normal street segments)
     by_street: dict[str, list[tuple[str, str, str, list[list[float]]]]] = defaultdict(list)
+    extra_tori_segs: dict[str, list[tuple[str, str, str, list[list[float]]]]] = defaultdict(list)
     for f in keski_raw:
         p = f['properties']
         name = (p.get('Kadunnimi') or '').strip()
@@ -171,7 +172,7 @@ def main() -> None:
             continue
         laji = p.get('Katuosalaji') or ''
         luokka = p.get('ToiminnallinenLuokka') or ''
-        if laji in EXCLUDED_LAJI or luokka not in ALLOWED_LUOKKA:
+        if laji in EXCLUDED_LAJI:
             continue
         geom = f['geometry']
         if geom['type'] != 'LineString':
@@ -181,8 +182,19 @@ def main() -> None:
             continue
         mid = coords[len(coords) // 2]
         dist = get_district(mid[0], mid[1])
-        if dist in TARGET_DISTRICTS:
+        if dist not in TARGET_DISTRICTS:
+            # Check endpoints in case segment straddles a border
+            dist = get_district(coords[0][0], coords[0][1]) or get_district(coords[-1][0], coords[-1][1])
+        if dist not in TARGET_DISTRICTS:
+            continue
+        if luokka in ALLOWED_LUOKKA:
             by_street[name].append((laji, luokka, dist, coords))
+        elif luokka == 'Tori' and laji in PEDESTRIAN_LAJI:
+            extra_tori_segs[name].append((laji, luokka, dist, coords))
+
+    for name, segs in extra_tori_segs.items():
+        if name in by_street:
+            by_street[name].extend(segs)
 
     # Threshold in px (~14m) to detect pedestrian-only gaps (e.g. Yliopistonkatu kävelykatu)
     gap_thresh_px = 14.0 * px_per_meter
@@ -209,11 +221,16 @@ def main() -> None:
                 chosen = segs
 
         dist_counts: dict[str, int] = defaultdict(int)
+        touched_dists: set[str] = set()
         luokka_counts: dict[str, int] = defaultdict(int)
         paths = []
         all_pts: list[tuple[float, float]] = []
         for _, luokka, dist, coords in chosen:
             dist_counts[dist] += 1
+            for pt in (coords[0], coords[len(coords) // 2], coords[-1]):
+                td = get_district(pt[0], pt[1])
+                if td in TARGET_DISTRICTS:
+                    touched_dists.add(td.split()[-1])
             luokka_counts[luokka] += 1
             pts = rdp([proj(c[0], c[1]) for c in coords], 0.4)
             all_pts.extend(pts)
@@ -225,6 +242,8 @@ def main() -> None:
             continue
 
         main_dist = max(dist_counts.items(), key=lambda x: x[1])[0].split()[-1]
+        if not touched_dists:
+            touched_dists.add(main_dist)
         main_luokka = max(luokka_counts.items(), key=lambda x: x[1])[0]
         kind = 'park' if main_luokka in {'Puisto', 'Kevyen liikenteen raitti'} and not primary else 'street'
         xs = [p[0] for p in all_pts]
@@ -234,6 +253,7 @@ def main() -> None:
             'fi': name,
             'sv': fin_to_sve[name],
             'district': main_dist,
+            'districts': sorted(touched_dists),
             'kind': kind,
             'cx': round((min(xs) + max(xs)) / 2, 1),
             'cy': round((min(ys) + max(ys)) / 2, 1),
