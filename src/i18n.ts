@@ -26,9 +26,11 @@ export interface Strings {
   unsolvedLabel: string;
   missedLabel: string;
   legendSolved: string;
+  legendAssisted: string;
   legendSelected: string;
   legendUnsolved: string;
   legendMissed: string;
+  hintMaskLabel: string;
   helpHint: string;
 }
 
@@ -59,9 +61,11 @@ export const I18N: Record<Lang, Strings> = {
     unsolvedLabel: 'Nimeämätön katu',
     missedLabel: 'Puuttunut katu',
     legendSolved: 'Ratkaistu',
+    legendAssisted: 'Virheen jälkeen',
     legendSelected: 'Valittu',
     legendUnsolved: 'Ratkaisematta',
     legendMissed: 'Paljastettu',
+    hintMaskLabel: 'Vihje:',
     helpHint: 'Rulla: zoom • Raahaa: liikuta • Klikkaa katua: arvaa',
   },
   sv: {
@@ -90,9 +94,11 @@ export const I18N: Record<Lang, Strings> = {
     unsolvedLabel: 'Onämnd gata',
     missedLabel: 'Missad gata',
     legendSolved: 'Löst',
+    legendAssisted: 'Efter fel',
     legendSelected: 'Vald',
     legendUnsolved: 'Olöst',
     legendMissed: 'Avslöjad',
+    hintMaskLabel: 'Ledtråd:',
     helpHint: 'Hjul: zoom • Dra: flytta • Klicka gata: gissa',
   },
 };

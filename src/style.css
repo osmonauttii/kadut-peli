@@ -4,13 +4,20 @@
   --ink: #111111;
   --muted: #666660;
   --border: #111111;
-  --water: #d7d7d1;
+  --water: #bae6fd;
+  --water-stroke: #7dd3fc;
+  --park-0: #dcfce7;
+  --park-1: #bbf7d0;
+  --park-2: #86efac;
+  --park-3: #4ade80;
+  --outside: #e3e1d8;
   --building: #e6e4dc;
   --building-stroke: #bfbdb4;
   --accent: #111111;
-  --ok: #15803d;
-  --err: #b91c1c;
-  --select: #d97706;
+  --ok: #16a34a;
+  --assisted: #ea580c;
+  --err: #dc2626;
+  --select: #eab308;
 }
 
 * {
@@ -138,7 +145,7 @@ body {
   position: relative;
   flex: 1;
   min-height: 0;
-  background: var(--bg);
+  background: var(--outside);
   overflow: hidden;
   touch-action: none;
   cursor: grab;
@@ -156,6 +163,14 @@ svg#map {
 }
 
 /* Map Layers */
+.play-area-bg {
+  fill: var(--bg);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
 .district-poly {
   fill: none;
   stroke: #a5a39a;
@@ -167,11 +182,23 @@ svg#map {
 
 .water-poly {
   fill: var(--water);
-  stroke: #9e9d95;
-  stroke-width: 0.8;
+  stroke: var(--water-stroke);
+  stroke-width: 0.9;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
+
+.park-poly {
+  stroke: #86efac;
+  stroke-width: 0.5;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.park-lvl-0 { fill: var(--park-0); }
+.park-lvl-1 { fill: var(--park-1); }
+.park-lvl-2 { fill: var(--park-2); }
+.park-lvl-3 { fill: var(--park-3); }
 
 .building-poly {
   fill: var(--building);
@@ -213,12 +240,16 @@ svg#map {
 }
 
 .street-group.solved .street-line {
-  stroke: var(--ink);
+  stroke: var(--ok);
+  stroke-width: 3.4;
+}
+
+.street-group.assisted .street-line {
+  stroke: var(--assisted);
   stroke-width: 3.4;
 }
 
 .street-group.solved-flash .street-line {
-  stroke: var(--ok);
   stroke-width: 5.5;
 }
 
@@ -324,8 +355,19 @@ svg#map {
 
 .swatch.unsolved { background: #6e6d68; }
 .swatch.selected { background: var(--select); }
-.swatch.solved { background: var(--ink); }
+.swatch.solved { background: var(--ok); }
+.swatch.assisted { background: var(--assisted); }
 .swatch.missed { background: var(--err); }
+
+.letter-hint {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding: 4px 8px;
+  background: #fffbeb;
+  border: 2px solid var(--border);
+  box-shadow: 2px 2px 0 var(--border);
+}
 
 /* Bottom Guess Bar */
 .guessbar {

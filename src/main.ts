@@ -17,6 +17,8 @@ interface ViewBox {
 class KadutGame {
   private lang: Lang = 'fi';
   private solvedIds = new Set<number>();
+  private wrongAttemptIds = new Set<number>();
+  private revealedLetters = new Map<number, boolean[]>();
   private selectedId: number | null = null;
   private hoveredId: number | null = null;
   private revealed = false;
@@ -51,6 +53,7 @@ class KadutGame {
   private resetBtn!: HTMLButtonElement;
   private legendEls: Record<string, HTMLSpanElement> = {};
   private hintEl!: HTMLSpanElement;
+  private letterHintEl!: HTMLSpanElement;
 
   constructor(root: HTMLElement) {
     for (const s of mapData.streets) {
@@ -103,11 +106,13 @@ class KadutGame {
           <span class="legend-item"><span class="swatch unsolved"></span><span id="leg-unsolved"></span></span>
           <span class="legend-item"><span class="swatch selected"></span><span id="leg-selected"></span></span>
           <span class="legend-item"><span class="swatch solved"></span><span id="leg-solved"></span></span>
+          <span class="legend-item"><span class="swatch assisted"></span><span id="leg-assisted"></span></span>
           <span class="legend-item"><span class="swatch missed"></span><span id="leg-missed"></span></span>
         </div>
       </main>
       <footer class="guessbar">
         <div class="prompt-text" id="prompt"></div>
+        <span class="letter-hint" id="letter-hint" hidden></span>
         <form class="guess-form" id="guess-form">
           <input class="guess-input" id="guess-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" disabled />
           <button class="btn" id="submit-btn" type="submit" disabled></button>
@@ -132,10 +137,12 @@ class KadutGame {
     this.subtitleEl = root.querySelector('#subtitle')!;
     this.resetBtn = root.querySelector('#zoom-reset')!;
     this.hintEl = root.querySelector('#hint-right')!;
+    this.letterHintEl = root.querySelector('#letter-hint')!;
     this.legendEls = {
       unsolved: root.querySelector('#leg-unsolved')!,
       selected: root.querySelector('#leg-selected')!,
       solved: root.querySelector('#leg-solved')!,
+      assisted: root.querySelector('#leg-assisted')!,
       missed: root.querySelector('#leg-missed')!,
     };
   }
@@ -148,6 +155,26 @@ class KadutGame {
       return p;
     };
 
+    const defs = document.createElementNS(SVG_NS, 'defs');
+    const clip = document.createElementNS(SVG_NS, 'clipPath');
+    clip.setAttribute('id', 'play-area-clip');
+    const playAreaBg = document.createElementNS(SVG_NS, 'g');
+    for (const dist of mapData.districts) {
+      for (const d of dist.paths) {
+        clip.appendChild(createPath(d, ''));
+        playAreaBg.appendChild(createPath(d, 'play-area-bg'));
+      }
+    }
+    defs.appendChild(clip);
+
+    const clippedLayer = document.createElementNS(SVG_NS, 'g');
+    clippedLayer.setAttribute('clip-path', 'url(#play-area-clip)');
+
+    const parksG = document.createElementNS(SVG_NS, 'g');
+    for (const pk of mapData.parks) {
+      parksG.appendChild(createPath(pk.d, `park-poly park-lvl-${pk.lvl}`));
+    }
+
     const waterG = document.createElementNS(SVG_NS, 'g');
     for (const d of mapData.water) {
       waterG.appendChild(createPath(d, 'water-poly'));
@@ -157,6 +184,8 @@ class KadutGame {
     for (const d of mapData.buildings) {
       bldgG.appendChild(createPath(d, 'building-poly'));
     }
+
+    clippedLayer.append(parksG, waterG, bldgG);
 
     const distG = document.createElementNS(SVG_NS, 'g');
     for (const dist of mapData.districts) {
@@ -198,7 +227,7 @@ class KadutGame {
       streetsG.appendChild(g);
     }
 
-    this.svg.append(waterG, bldgG, distG, streetsG);
+    this.svg.append(defs, playAreaBg, clippedLayer, distG, streetsG);
   }
 
   private bindEvents(): void {
@@ -394,6 +423,7 @@ class KadutGame {
       this.inputEl.value = '';
       this.inputEl.focus();
     }
+    this.updateLetterHint();
     this.updateTooltip();
   }
 
@@ -414,9 +444,10 @@ class KadutGame {
 
     if (guess === target) {
       this.solvedIds.add(s.id);
+      const wasAssisted = this.wrongAttemptIds.has(s.id);
       const g = this.groupById.get(s.id);
       g?.classList.remove('selected');
-      g?.classList.add('solved', 'solved-flash');
+      g?.classList.add(wasAssisted ? 'assisted' : 'solved', 'solved-flash');
       setTimeout(() => g?.classList.remove('solved-flash'), 650);
 
       this.selectedId = null;
@@ -424,6 +455,7 @@ class KadutGame {
       this.inputEl.disabled = true;
       this.submitBtn.disabled = true;
       this.updateScore();
+      this.updateLetterHint();
       this.updateTooltip();
 
       if (this.solvedIds.size === mapData.streets.length) {
@@ -434,6 +466,20 @@ class KadutGame {
         this.setPrompt(t.correctMsg(this.streetName(s)), 'ok');
       }
     } else {
+      this.wrongAttemptIds.add(s.id);
+      const displayTarget = this.streetName(s);
+      const mask = this.revealedLetters.get(s.id) ?? new Array(displayTarget.length).fill(false);
+      const normDisplay = displayTarget.toLocaleLowerCase('fi-FI');
+      for (let i = 0; i < normDisplay.length; i++) {
+        if (normDisplay[i] === ' ' || normDisplay[i] === '-') {
+          mask[i] = true;
+        } else if (i < guess.length && guess[i] === normDisplay[i]) {
+          mask[i] = true;
+        }
+      }
+      this.revealedLetters.set(s.id, mask);
+      this.updateLetterHint();
+
       retroAudio.playWrong();
       this.setPrompt(t.wrongMsg, 'err');
       this.inputEl.classList.remove('shake');
@@ -460,22 +506,45 @@ class KadutGame {
     this.submitBtn.disabled = true;
     const t = I18N[this.lang];
     this.setPrompt(t.giveUpMsg(this.solvedIds.size, mapData.streets.length), 'err');
+    this.updateLetterHint();
     this.updateTooltip();
   }
 
   private resetGame(): void {
     this.solvedIds.clear();
+    this.wrongAttemptIds.clear();
+    this.revealedLetters.clear();
     this.selectedId = null;
     this.revealed = false;
     for (const g of this.groupById.values()) {
-      g.classList.remove('selected', 'solved', 'solved-flash', 'missed');
+      g.classList.remove('selected', 'solved', 'assisted', 'solved-flash', 'missed');
     }
     this.inputEl.value = '';
     this.inputEl.disabled = true;
     this.submitBtn.disabled = true;
     this.updateScore();
     this.setPrompt(I18N[this.lang].promptEmpty, '');
+    this.updateLetterHint();
     this.updateTooltip();
+  }
+
+  private updateLetterHint(): void {
+    if (this.selectedId === null || this.revealed || this.solvedIds.has(this.selectedId)) {
+      this.letterHintEl.hidden = true;
+      return;
+    }
+    const mask = this.revealedLetters.get(this.selectedId);
+    const s = this.streetById.get(this.selectedId);
+    if (!mask || !s) {
+      this.letterHintEl.hidden = true;
+      return;
+    }
+    const name = this.streetName(s);
+    const hintStr = Array.from(name)
+      .map((ch, i) => (mask[i] ? ch : '_'))
+      .join(' ');
+    this.letterHintEl.textContent = `${I18N[this.lang].hintMaskLabel} ${hintStr}`;
+    this.letterHintEl.hidden = false;
   }
 
   private setPrompt(text: string, tone: '' | 'ok' | 'err'): void {
@@ -524,8 +593,10 @@ class KadutGame {
     this.legendEls.unsolved.textContent = t.legendUnsolved;
     this.legendEls.selected.textContent = t.legendSelected;
     this.legendEls.solved.textContent = t.legendSolved;
+    this.legendEls.assisted.textContent = t.legendAssisted;
     this.legendEls.missed.textContent = t.legendMissed;
     this.hintEl.textContent = t.helpHint;
+    this.updateLetterHint();
 
     if (this.revealed) {
       this.setPrompt(t.giveUpMsg(this.solvedIds.size, mapData.streets.length), 'err');
