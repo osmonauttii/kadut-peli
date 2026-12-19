@@ -13,6 +13,8 @@ type MenuPage = 'home' | 'modes' | 'lang' | 'settings' | 'sources';
 const TAA_PUAL = new Set(['I', 'II', 'III', 'IV']);
 const TOIS_PUAL = new Set(['VI', 'VII', 'VIII']);
 const ALL_DISTRICTS = ['I', 'II', 'III', 'IV', 'VI', 'VII', 'VIII'];
+/** Wrong guesses allowed per street before its name is revealed. */
+const MAX_GUESSES = 3;
 
 interface ViewBox {
   x: number;
@@ -32,6 +34,9 @@ class KadutGame {
   private activeStreetIds = new Set<number>();
   private solvedIds = new Set<number>();
   private wrongAttemptIds = new Set<number>();
+  /** Streets whose name was revealed (guesses used up or revealed on purpose): no point. */
+  private missedIds = new Set<number>();
+  private guessesLeft = new Map<number, number>();
   private revealedLetters = new Map<number, boolean[]>();
   private selectedId: number | null = null;
   private hoveredId: number | null = null;
@@ -57,6 +62,7 @@ class KadutGame {
   private promptEl!: HTMLDivElement;
   private inputEl!: HTMLInputElement;
   private submitBtn!: HTMLButtonElement;
+  private revealBtn!: HTMLButtonElement;
   private soundBtn!: HTMLButtonElement;
   private giveUpBtn!: HTMLButtonElement;
   private newGameBtn!: HTMLButtonElement;
@@ -94,6 +100,7 @@ class KadutGame {
     this.updateTexts();
     this.updateScore();
     this.renderMenu();
+    retroAudio.startMusic('title');
   }
 
   private buildDOM(root: HTMLElement): void {
@@ -142,7 +149,8 @@ class KadutGame {
         <span class="letter-hint" id="letter-hint" hidden></span>
         <form class="guess-form" id="guess-form">
           <input class="guess-input" id="guess-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" disabled />
-          <button class="btn" id="submit-btn" type="submit" disabled></button>
+          <button class="btn" id="submit-btn" type="submit" data-nosound disabled></button>
+          <button class="btn danger" id="reveal-btn" type="button" data-nosound disabled></button>
         </form>
         <span class="hint-right" id="hint-right"></span>
       </footer>
@@ -155,6 +163,7 @@ class KadutGame {
     this.promptEl = root.querySelector('#prompt')!;
     this.inputEl = root.querySelector('#guess-input')!;
     this.submitBtn = root.querySelector('#submit-btn')!;
+    this.revealBtn = root.querySelector('#reveal-btn')!;
     this.soundBtn = root.querySelector('#sound-btn')!;
     this.giveUpBtn = root.querySelector('#giveup-btn')!;
     this.newGameBtn = root.querySelector('#newgame-btn')!;
@@ -261,6 +270,20 @@ class KadutGame {
     const unlockAudio = () => retroAudio.unlock();
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio, { passive: true });
+
+    // One click sound for every button; buttons with their own sound opt out with data-nosound
+    document.addEventListener(
+      'click',
+      (e) => {
+        const btn = (e.target as HTMLElement).closest('button');
+        if (btn && !btn.disabled && !btn.hasAttribute('data-nosound')) retroAudio.playClick();
+      },
+      true
+    );
+
+    this.revealBtn.addEventListener('click', () => {
+      if (this.selectedId !== null) this.revealStreet(this.selectedId);
+    });
     this.dropdownBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.setDropdownOpen(!this.dropdownOpen);
@@ -274,7 +297,8 @@ class KadutGame {
 
     this.soundBtn.addEventListener('click', () => {
       retroAudio.enabled = !retroAudio.enabled;
-      if (retroAudio.enabled) retroAudio.playSelect();
+      if (retroAudio.enabled) retroAudio.playClick();
+      retroAudio.syncMusic();
       this.updateTexts();
     });
 
@@ -536,12 +560,14 @@ class KadutGame {
     this.menuPage = page;
     this.menuOpen = true;
     this.menuScreenEl.hidden = false;
+    retroAudio.startMusic('title');
     this.renderMenu();
   }
 
   private startGameFromMenu(): void {
     this.menuOpen = false;
     this.menuScreenEl.hidden = true;
+    retroAudio.startMusic('game');
     this.applyAreaFilter();
     this.resetGame();
   }
@@ -565,7 +591,6 @@ class KadutGame {
       `;
       card.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          retroAudio.playSelect();
           this.menuPage = btn.dataset.nav as MenuPage;
           this.renderMenu();
         });
@@ -624,27 +649,23 @@ class KadutGame {
         </div>
       `;
       card.querySelector('[data-back]')!.addEventListener('click', () => {
-        retroAudio.playSelect();
         this.menuPage = 'home';
         this.renderMenu();
       });
       card.querySelectorAll<HTMLButtonElement>('[data-area]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          retroAudio.playSelect();
           this.areaMode = btn.dataset.area as AreaMode;
           this.renderMenu();
         });
       });
       card.querySelectorAll<HTMLButtonElement>('[data-dist]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          retroAudio.playSelect();
           this.areaMode = 'single';
           this.singleDistrict = btn.dataset.dist!;
           this.renderMenu();
         });
       });
       card.querySelector('#start-mode1')!.addEventListener('click', () => {
-        retroAudio.playSelect();
         this.startGameFromMenu();
       });
       return;
@@ -662,14 +683,12 @@ class KadutGame {
         </div>
       `;
       card.querySelector('[data-back]')!.addEventListener('click', () => {
-        retroAudio.playSelect();
         this.menuPage = 'home';
         this.renderMenu();
       });
       card.querySelectorAll<HTMLButtonElement>('[data-setlang]').forEach((btn) => {
         btn.addEventListener('click', () => {
           this.setLanguage(btn.dataset.setlang as Lang);
-          retroAudio.playSelect();
         });
       });
       return;
@@ -687,13 +706,13 @@ class KadutGame {
         </div>
       `;
       card.querySelector('[data-back]')!.addEventListener('click', () => {
-        retroAudio.playSelect();
         this.menuPage = 'home';
         this.renderMenu();
       });
       card.querySelector('#toggle-sound-menu')!.addEventListener('click', () => {
         retroAudio.enabled = !retroAudio.enabled;
-        if (retroAudio.enabled) retroAudio.playSelect();
+        if (retroAudio.enabled) retroAudio.playClick();
+        retroAudio.syncMusic();
         this.updateTexts();
         this.renderMenu();
       });
@@ -709,7 +728,6 @@ class KadutGame {
       <p class="sources-text">${t.sourcesBody}</p>
     `;
     card.querySelector('[data-back]')!.addEventListener('click', () => {
-      retroAudio.playSelect();
       this.menuPage = 'home';
       this.renderMenu();
     });
@@ -732,16 +750,18 @@ class KadutGame {
     retroAudio.playSelect();
 
     const t = I18N[this.lang];
-    if (this.revealed || this.solvedIds.has(id)) {
+    if (this.revealed || this.solvedIds.has(id) || this.missedIds.has(id)) {
       const name = this.streetName(s);
-      this.setPrompt(t.alreadySolvedMsg(name), 'ok');
+      if (this.solvedIds.has(id)) {
+        this.setPrompt(t.alreadySolvedMsg(name), 'ok');
+      } else {
+        this.setPrompt(t.revealedStreetMsg(name), 'err');
+      }
       this.inputEl.value = '';
-      this.inputEl.disabled = true;
-      this.submitBtn.disabled = true;
+      this.setGuessControls(false);
     } else {
       this.setPrompt(`${t.districtTag(s.district)} — ${t.promptSelected}`, '');
-      this.inputEl.disabled = false;
-      this.submitBtn.disabled = false;
+      this.setGuessControls(true);
       this.inputEl.value = '';
       this.inputEl.focus();
     }
@@ -756,7 +776,7 @@ class KadutGame {
   private submitGuess(): void {
     if (this.selectedId === null || this.revealed) return;
     const s = this.streetById.get(this.selectedId);
-    if (!s || this.solvedIds.has(s.id)) return;
+    if (!s || this.solvedIds.has(s.id) || this.missedIds.has(s.id)) return;
 
     const guess = this.normalizeName(this.inputEl.value);
     if (!guess) return;
@@ -774,8 +794,7 @@ class KadutGame {
 
       this.selectedId = null;
       this.inputEl.value = '';
-      this.inputEl.disabled = true;
-      this.submitBtn.disabled = true;
+      this.setGuessControls(false);
       this.updateScore();
       this.updateLetterHint();
       this.updateTooltip();
@@ -783,12 +802,21 @@ class KadutGame {
       if (this.solvedIds.size === this.activeStreetIds.size) {
         retroAudio.playWin();
         this.setPrompt(t.winMsg(this.activeStreetIds.size), 'ok');
+      } else if (this.isRoundOver()) {
+        retroAudio.playCorrect();
+        this.setPrompt(t.roundOverMsg(this.solvedIds.size, this.activeStreetIds.size), 'ok');
       } else {
         retroAudio.playCorrect();
         this.setPrompt(t.correctMsg(this.streetName(s)), 'ok');
       }
     } else {
       this.wrongAttemptIds.add(s.id);
+      const left = (this.guessesLeft.get(s.id) ?? MAX_GUESSES) - 1;
+      this.guessesLeft.set(s.id, left);
+      if (left <= 0) {
+        this.revealStreet(s.id);
+        return;
+      }
       const displayTarget = this.streetName(s);
       const mask = this.revealedLetters.get(s.id) ?? new Array(displayTarget.length).fill(false);
       const normDisplay = displayTarget.toLocaleLowerCase('fi-FI');
@@ -803,12 +831,47 @@ class KadutGame {
       this.updateLetterHint();
 
       retroAudio.playWrong();
-      this.setPrompt(t.wrongMsg, 'err');
+      this.setPrompt(t.wrongMsg(left), 'err');
       this.inputEl.classList.remove('shake');
       void this.inputEl.offsetWidth;
       this.inputEl.classList.add('shake');
       this.inputEl.select();
     }
+  }
+
+  /** Show a street's name without a point: guesses used up, or the reveal button. */
+  private revealStreet(id: number): void {
+    const s = this.streetById.get(id);
+    if (!s || this.revealed || this.solvedIds.has(id) || this.missedIds.has(id)) return;
+    this.missedIds.add(id);
+    const g = this.groupById.get(id);
+    g?.classList.remove('selected');
+    g?.classList.add('missed', 'solved-flash');
+    setTimeout(() => g?.classList.remove('solved-flash'), 650);
+    if (this.selectedId === id) this.selectedId = null;
+    this.inputEl.value = '';
+    this.setGuessControls(false);
+    this.updateLetterHint();
+    this.updateTooltip();
+    retroAudio.playReveal();
+
+    const t = I18N[this.lang];
+    if (this.isRoundOver()) {
+      this.setPrompt(t.roundOverMsg(this.solvedIds.size, this.activeStreetIds.size), 'err');
+    } else {
+      this.setPrompt(t.revealedStreetMsg(this.streetName(s)), 'err');
+    }
+  }
+
+  /** Every street of the round has been solved or revealed. */
+  private isRoundOver(): boolean {
+    return this.solvedIds.size + this.missedIds.size >= this.activeStreetIds.size;
+  }
+
+  private setGuessControls(enabled: boolean): void {
+    this.inputEl.disabled = !enabled;
+    this.submitBtn.disabled = !enabled;
+    this.revealBtn.disabled = !enabled;
   }
 
   private giveUp(): void {
@@ -824,8 +887,7 @@ class KadutGame {
       }
     }
     this.inputEl.value = '';
-    this.inputEl.disabled = true;
-    this.submitBtn.disabled = true;
+    this.setGuessControls(false);
     const t = I18N[this.lang];
     this.setPrompt(t.giveUpMsg(this.solvedIds.size, this.activeStreetIds.size), 'err');
     this.updateLetterHint();
@@ -835,6 +897,8 @@ class KadutGame {
   private resetGame(): void {
     this.solvedIds.clear();
     this.wrongAttemptIds.clear();
+    this.missedIds.clear();
+    this.guessesLeft.clear();
     this.revealedLetters.clear();
     this.selectedId = null;
     this.revealed = false;
@@ -842,30 +906,32 @@ class KadutGame {
       g.classList.remove('selected', 'solved', 'assisted', 'solved-flash', 'missed');
     }
     this.inputEl.value = '';
-    this.inputEl.disabled = true;
-    this.submitBtn.disabled = true;
+    this.setGuessControls(false);
     this.updateScore();
     this.setPrompt(I18N[this.lang].promptEmpty, '');
     this.updateLetterHint();
     this.updateTooltip();
   }
 
+  /** Guesses left as dots (●●○) and, after a wrong guess, the letters guessed right so far. */
   private updateLetterHint(): void {
-    if (this.selectedId === null || this.revealed || this.solvedIds.has(this.selectedId)) {
+    const id = this.selectedId;
+    const s = id === null ? undefined : this.streetById.get(id);
+    if (id === null || !s || this.revealed || this.solvedIds.has(id) || this.missedIds.has(id)) {
       this.letterHintEl.hidden = true;
       return;
     }
-    const mask = this.revealedLetters.get(this.selectedId);
-    const s = this.streetById.get(this.selectedId);
-    if (!mask || !s) {
-      this.letterHintEl.hidden = true;
-      return;
+    const t = I18N[this.lang];
+    const left = this.guessesLeft.get(id) ?? MAX_GUESSES;
+    let text = `${t.guessesLabel} ${'●'.repeat(left)}${'○'.repeat(MAX_GUESSES - left)}`;
+    const mask = this.revealedLetters.get(id);
+    if (mask) {
+      const hintStr = Array.from(this.streetName(s))
+        .map((ch, i) => (mask[i] ? ch : '_'))
+        .join(' ');
+      text += `  •  ${t.hintMaskLabel} ${hintStr}`;
     }
-    const name = this.streetName(s);
-    const hintStr = Array.from(name)
-      .map((ch, i) => (mask[i] ? ch : '_'))
-      .join(' ');
-    this.letterHintEl.textContent = `${I18N[this.lang].hintMaskLabel} ${hintStr}`;
+    this.letterHintEl.textContent = text;
     this.letterHintEl.hidden = false;
   }
 
@@ -892,7 +958,7 @@ class KadutGame {
     }
     const t = I18N[this.lang];
     const dist = t.districtTag(s.district);
-    if (this.solvedIds.has(id) || this.revealed) {
+    if (this.solvedIds.has(id) || this.missedIds.has(id) || this.revealed) {
       this.tooltipEl.textContent = `${dist} • ${this.streetName(s)}`;
     } else {
       this.tooltipEl.textContent = `${dist} • ${t.unsolvedLabel}`;
@@ -912,6 +978,7 @@ class KadutGame {
     this.resetBtn.textContent = t.resetView;
     this.inputEl.placeholder = t.inputPlaceholder;
     this.submitBtn.textContent = t.submit;
+    this.revealBtn.textContent = t.revealBtn;
     this.legendEls.unsolved.textContent = t.legendUnsolved;
     this.legendEls.selected.textContent = t.legendSelected;
     this.legendEls.solved.textContent = t.legendSolved;
@@ -926,7 +993,7 @@ class KadutGame {
       this.setPrompt(t.promptEmpty, '');
     } else {
       const s = this.streetById.get(this.selectedId);
-      if (s && !this.solvedIds.has(s.id)) {
+      if (s && !this.solvedIds.has(s.id) && !this.missedIds.has(s.id)) {
         this.setPrompt(`${t.districtTag(s.district)} — ${t.promptSelected}`, '');
       }
     }
