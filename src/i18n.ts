@@ -18,7 +18,11 @@ export interface Strings {
   inputPlaceholder: string;
   submit: string;
   correctMsg: (name: string) => string;
-  wrongMsg: string;
+  wrongMsg: (guessesLeft: number) => string;
+  revealBtn: string;
+  revealedStreetMsg: (name: string) => string;
+  roundOverMsg: (solved: number, total: number) => string;
+  guessesLabel: string;
   alreadySolvedMsg: (name: string) => string;
   winMsg: (total: number) => string;
   giveUpMsg: (solved: number, total: number) => string;
@@ -78,7 +82,11 @@ export const I18N: Record<Lang, Strings> = {
     inputPlaceholder: 'Kirjoita kadun nimi...',
     submit: 'OK',
     correctMsg: (name) => `OIKEIN! ${name}`,
-    wrongMsg: 'Väärä nimi — yritä uudelleen!',
+    wrongMsg: (left) => `Väärä nimi — ${left === 1 ? '1 arvaus' : `${left} arvausta`} jäljellä!`,
+    revealBtn: 'PALJASTA',
+    revealedStreetMsg: (name) => `Paljastettu: ${name}`,
+    roundOverMsg: (solved, total) => `Kaikki kadut käyty läpi: ${solved}/${total} pistettä.`,
+    guessesLabel: 'Arvaukset:',
     alreadySolvedMsg: (name) => `Jo ratkaistu: ${name}`,
     winMsg: (total) => `LÄPI! Kaikki ${total}/${total} katua oikein!`,
     giveUpMsg: (solved, total) => `Peli päättyi: ${solved}/${total} pistettä. Klikkaa punaisia katuja nähdäksesi nimet.`,
@@ -136,7 +144,11 @@ export const I18N: Record<Lang, Strings> = {
     inputPlaceholder: 'Skriv gatunamnet...',
     submit: 'OK',
     correctMsg: (name) => `RÄTT! ${name}`,
-    wrongMsg: 'Fel namn — försök igen!',
+    wrongMsg: (left) => `Fel namn — ${left === 1 ? '1 gissning' : `${left} gissningar`} kvar!`,
+    revealBtn: 'AVSLÖJA',
+    revealedStreetMsg: (name) => `Avslöjad: ${name}`,
+    roundOverMsg: (solved, total) => `Alla gator genomgångna: ${solved}/${total} poäng.`,
+    guessesLabel: 'Gissningar:',
     alreadySolvedMsg: (name) => `Redan löst: ${name}`,
     winMsg: (total) => `KLARAT! Alla ${total}/${total} gator rätt!`,
     giveUpMsg: (solved, total) => `Spelet slut: ${solved}/${total} poäng. Klicka på röda gator för att se namnen.`,
