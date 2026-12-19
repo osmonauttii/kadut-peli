@@ -16,6 +16,12 @@ export interface RouteRecord {
   status: 'playing' | 'done';
   reached: boolean;
   score: number;
+  /** Set when the route ends: streets on the final route (start and goal
+   *  included) and typed streets that were not on it. Missing from routes
+   *  played before free choice was added. */
+  chainLength?: number;
+  uselessCount?: number;
+  remaining?: number;
 }
 
 export interface DayRecord {

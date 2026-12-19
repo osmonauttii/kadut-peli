@@ -216,20 +216,80 @@ export function generateDailyRoutes(dayKey: string, streets: StreetFeature[], g:
 }
 
 /** Most streets a player may type on a route before it ends by itself. */
-export function maxStepsFor(optimalSteps: number): number {
-  return optimalSteps * 2 + 2;
+export function maxTypedFor(optimalSteps: number): number {
+  return optimalSteps * 3;
+}
+
+/** Points lost for every typed street that is not part of the final route. */
+export const USELESS_PENALTY = 5;
+
+export interface RouteEvaluation {
+  /** Streets joined to the start through typed streets (start included). */
+  connected: Set<number>;
+  /** The route: shortest chain through typed streets from the start to the goal,
+   *  or, if the goal is not reached yet, to the street closest to it. */
+  chain: number[];
+  reached: boolean;
+  /** Fewest streets still missing between the end of the chain and the goal. */
+  remaining: number;
+  /** Typed streets that are not on the chain. */
+  useless: number[];
+}
+
+/**
+ * The player may type any street. The goal counts as known, so the route is
+ * complete as soon as the typed streets link the start to it.
+ */
+export function evaluateRoute(g: StreetGraph, startId: number, goalId: number, typed: number[]): RouteEvaluation {
+  const allowed = new Set([startId, goalId, ...typed]);
+  const parent = new Map<number, number | null>([[startId, null]]);
+  const queue = [startId];
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    if (cur === goalId) continue;
+    for (const n of [...(g.neighbours.get(cur) ?? [])].sort((a, b) => a - b)) {
+      if (allowed.has(n) && !parent.has(n)) {
+        parent.set(n, cur);
+        queue.push(n);
+      }
+    }
+  }
+  const connected = new Set(parent.keys());
+  const reached = connected.has(goalId);
+  let end = goalId;
+  if (!reached) {
+    // The joined street nearest to the goal; the earliest found wins a tie.
+    end = startId;
+    for (const id of queue) {
+      if (g.distance(id, goalId) < g.distance(end, goalId)) end = id;
+    }
+  }
+  const chain: number[] = [];
+  for (let cur: number | null = end; cur !== null; cur = parent.get(cur) ?? null) chain.unshift(cur);
+  const onChain = new Set(chain);
+  return {
+    connected,
+    chain,
+    reached,
+    remaining: reached ? 0 : g.distance(end, goalId),
+    useless: typed.filter((id) => !onChain.has(id)),
+  };
 }
 
 /**
  * Points for one route, 0–100.
- *  - Reached the goal: 50 + 50 × optimal / steps taken (shortest route = 100).
- *  - Stopped on the way: up to 50, by how much closer to the goal the player got.
+ *  - Reached the goal: 100 × shortest route / own route, in streets.
+ *  - Stopped on the way: up to 49, by how much closer to the goal the route got.
+ * Every useless street takes USELESS_PENALTY points off; never below 0.
  */
-export function scoreRoute(optimalSteps: number, stepsTaken: number, reached: boolean, remainingSteps: number): number {
+export function scoreRoute(optimalSteps: number, ev: RouteEvaluation): number {
   if (optimalSteps <= 0) return 0;
-  if (reached) {
-    return Math.round(50 + (50 * optimalSteps) / Math.max(stepsTaken, optimalSteps));
+  let base: number;
+  if (ev.reached) {
+    base = Math.round((100 * (optimalSteps + 1)) / Math.max(ev.chain.length, optimalSteps + 1));
+  } else {
+    const progress = Math.max(0, optimalSteps - ev.remaining) / optimalSteps;
+    base = Math.min(49, Math.round(50 * progress));
   }
-  const progress = Math.max(0, optimalSteps - remainingSteps) / optimalSteps;
-  return Math.min(49, Math.round(50 * progress));
+  return Math.max(0, base - USELESS_PENALTY * ev.useless.length);
 }

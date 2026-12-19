@@ -5,11 +5,14 @@ import {
   MAX_ROUTE_SCORE,
   ROUTES_PER_DAY,
   StreetGraph,
+  USELESS_PENALTY,
+  evaluateRoute,
   generateDailyRoutes,
-  maxStepsFor,
+  maxTypedFor,
   scoreRoute,
   todayKey,
   type DailyRoute,
+  type RouteEvaluation,
 } from './daily';
 import { I18N } from './i18n';
 import { NICKNAME_MAX, store, type RouteRecord } from './storage';
@@ -19,11 +22,11 @@ const mapData = rawMapData as TurkuMapData;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 type AreaMode = 'all' | 'taa_pual' | 'tois_pual' | 'single';
-type MenuPage = 'home' | 'modes' | 'lang' | 'settings' | 'sources' | 'history';
+type MenuPage = 'home' | 'modes' | 'lang' | 'settings' | 'sources' | 'history' | 'summary';
 type GameMode = 'quiz' | 'daily';
 type Tone = '' | 'ok' | 'err';
 
-const DAILY_CLASSES = ['route-start', 'route-goal', 'route-step', 'route-current', 'route-optimal'];
+const DAILY_CLASSES = ['route-start', 'route-goal', 'route-step', 'route-loose', 'route-current', 'route-optimal'];
 
 function formatDayKey(key: string): string {
   const [y, m, d] = key.split('-').map(Number);
@@ -191,6 +194,7 @@ class KadutGame {
             <span class="legend-item"><span class="swatch route-start"></span><span id="leg-start"></span></span>
             <span class="legend-item"><span class="swatch route-goal"></span><span id="leg-goal"></span></span>
             <span class="legend-item"><span class="swatch route-step"></span><span id="leg-route"></span></span>
+            <span class="legend-item"><span class="swatch route-loose"></span><span id="leg-loose"></span></span>
             <span class="legend-item"><span class="swatch route-optimal"></span><span id="leg-optimal"></span></span>
           </span>
         </div>
@@ -243,6 +247,7 @@ class KadutGame {
       goal: root.querySelector('#leg-goal')!,
       route: root.querySelector('#leg-route')!,
       optimal: root.querySelector('#leg-optimal')!,
+      loose: root.querySelector('#leg-loose')!,
     };
   }
 
@@ -656,6 +661,7 @@ class KadutGame {
           <h2>${t.title}</h2>
           <span class="menu-sub">${t.subtitle}</span>
         </div>
+        ${this.renderDailyCard()}
         <div class="menu-stack">
           <button type="button" class="btn menu-btn active" data-nav="modes">▶ ${t.menuPlay}</button>
           <button type="button" class="btn menu-btn" data-nav="lang">🌐 ${t.menuLang}</button>
@@ -669,6 +675,7 @@ class KadutGame {
           this.renderMenu();
         });
       });
+      this.bindDailyLinks(card);
       return;
     }
 
@@ -740,13 +747,12 @@ class KadutGame {
       card.querySelector('#start-mode1')!.addEventListener('click', () => {
         this.startGameFromMenu();
       });
-      card.querySelectorAll<HTMLButtonElement>('[data-route]').forEach((btn) => {
-        btn.addEventListener('click', () => this.startDailyRoute(Number(btn.dataset.route)));
-      });
-      card.querySelector('[data-nav="history"]')?.addEventListener('click', () => {
-        this.menuPage = 'history';
-        this.renderMenu();
-      });
+      this.bindDailyLinks(card);
+      return;
+    }
+
+    if (this.menuPage === 'summary') {
+      this.renderSummaryPage();
       return;
     }
 
@@ -1105,6 +1111,7 @@ class KadutGame {
     this.legendEls.goal.textContent = t.legendGoal;
     this.legendEls.route.textContent = t.legendRoute;
     this.legendEls.optimal.textContent = t.legendOptimal;
+    this.legendEls.loose.textContent = t.legendLoose;
     this.hintEl.textContent = this.gameMode === 'daily' ? t.dailyHelpHint : t.helpHint;
 
     if (this.gameMode === 'daily') {
@@ -1153,44 +1160,55 @@ class KadutGame {
     this.dailyRoutes = generateDailyRoutes(key, mapData.streets, this.graph);
   }
 
-  /** The route a player sees in a slot: the saved one if started, else today's draw. */
-  private routeForSlot(dayKey: string, idx: number): { startId: number; goalId: number; optimalSteps: number } | null {
-    const rec = store.data.daily[dayKey]?.routes[idx];
-    if (rec) return rec;
-    return dayKey === this.dailyKey ? (this.dailyRoutes[idx] ?? null) : null;
-  }
-
   private escapeHtml(text: string): string {
     return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   }
 
+  private dailyMax(): number {
+    return MAX_ROUTE_SCORE * this.dailyRoutes.length;
+  }
+
+  private finishedRouteCount(dayKey: string): number {
+    return (store.data.daily[dayKey]?.routes ?? []).filter((r) => r?.status === 'done').length;
+  }
+
+  /** The big, slowly pulsing card at the top of the main menu. */
+  private renderDailyCard(): string {
+    this.ensureDailyRoutes();
+    const t = I18N[this.lang];
+    const key = this.dailyKey;
+    const done = this.finishedRouteCount(key);
+    const total = this.dailyRoutes.length;
+    const started = (store.data.daily[key]?.routes ?? []).some((r) => r);
+    const status =
+      done >= total
+        ? t.dailyCardDone(store.dayTotal(key), this.dailyMax())
+        : started
+          ? t.dailyCardContinue(done, total)
+          : t.dailyCardNew;
+    return `
+      <button type="button" class="daily-card ${done >= total ? 'played' : ''}" data-daily>
+        <span class="daily-card-top">
+          <span class="daily-card-title">${t.dailyCardTitle}</span>
+          <span class="daily-card-date">${formatDayKey(key)}</span>
+        </span>
+        <span class="daily-card-teaser">${t.dailyTeaser}</span>
+        <span class="daily-card-bottom">
+          <span class="daily-card-streak">🔥 ${t.streakLabel(store.currentStreak(key), store.bestStreak())}</span>
+          <span class="daily-card-status">${status}</span>
+        </span>
+      </button>`;
+  }
+
+  /** The daily challenge box in the game mode list: one button, no routes shown. */
   private renderDailyBox(): string {
     this.ensureDailyRoutes();
     const t = I18N[this.lang];
     const key = this.dailyKey;
-    const records = store.data.daily[key]?.routes ?? [];
-    const rows = this.dailyRoutes
-      .map((route, i) => {
-        const shown = this.routeForSlot(key, i) ?? route;
-        const rec = records[i];
-        const start = this.streetName(this.streetById.get(shown.startId)!);
-        const goal = this.streetName(this.streetById.get(shown.goalId)!);
-        let action: string;
-        if (rec?.status === 'done') {
-          action = `<span class="route-score">${t.pointsLabel(rec.score)}</span><button type="button" class="btn" data-route="${i}">${t.routeViewBtn}</button>`;
-        } else if (rec?.status === 'playing') {
-          action = `<button type="button" class="btn active" data-route="${i}">${t.routeContinueBtn}</button>`;
-        } else {
-          action = `<button type="button" class="btn active" data-route="${i}">${t.routePlayBtn}</button>`;
-        }
-        return `
-          <div class="daily-route-row">
-            <span class="route-size">${t.routeSizeLabel[route.size]}</span>
-            <span class="route-names">${start} → ${goal}</span>
-            <span class="route-action">${action}</span>
-          </div>`;
-      })
-      .join('');
+    const done = this.finishedRouteCount(key);
+    const started = (store.data.daily[key]?.routes ?? []).some((r) => r);
+    const label =
+      done >= this.dailyRoutes.length ? t.viewResultsBtn : started ? t.continueDailyBtn : t.playDailyBtn;
     const nick = store.data.player.nickname;
     const player = nick ? this.escapeHtml(nick) : t.anonymousPlayer;
     return `
@@ -1200,9 +1218,9 @@ class KadutGame {
           <span>${formatDayKey(key)}</span>
         </div>
         <div class="mode-desc">${t.mode2Desc}</div>
-        <div class="daily-routes">${rows}</div>
+        <button type="button" class="btn active daily-play-btn" data-daily>${label}</button>
         <div class="daily-footer">
-          <span>${t.dailyTotalLabel(store.dayTotal(key), MAX_ROUTE_SCORE * ROUTES_PER_DAY)}</span>
+          <span>${t.dailyTotalLabel(store.dayTotal(key), this.dailyMax())}</span>
           <span>${t.streakLabel(store.currentStreak(key), store.bestStreak())}</span>
         </div>
         <div class="daily-footer">
@@ -1212,6 +1230,91 @@ class KadutGame {
       </div>`;
   }
 
+  /** Links shared by every menu page that shows the daily challenge. */
+  private bindDailyLinks(card: HTMLElement): void {
+    card.querySelectorAll<HTMLElement>('[data-daily]').forEach((el) => {
+      el.addEventListener('click', () => this.startDaily());
+    });
+    card.querySelectorAll<HTMLElement>('[data-nav="history"]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.menuPage = 'history';
+        this.renderMenu();
+      });
+    });
+    card.querySelectorAll<HTMLButtonElement>('[data-route]').forEach((btn) => {
+      btn.addEventListener('click', () => this.startDailyRoute(Number(btn.dataset.route)));
+    });
+  }
+
+  /** One button for the whole day: the next unfinished route, or the summary. */
+  private startDaily(): void {
+    this.ensureDailyRoutes();
+    this.activeDayKey = this.dailyKey;
+    const next = this.nextOpenRouteIdx();
+    if (next !== null) this.startDailyRoute(next);
+    else this.openMenu('summary');
+  }
+
+  private renderSummaryPage(): void {
+    this.ensureDailyRoutes();
+    const t = I18N[this.lang];
+    const card = this.menuCardEl;
+    const key = this.dailyKey;
+    const records = store.data.daily[key]?.routes ?? [];
+    const rows = this.dailyRoutes
+      .map((route, i) => {
+        const rec = records[i];
+        if (!rec || rec.status !== 'done') {
+          return `
+            <div class="summary-row">
+              <span class="route-size">${i + 1}. ${t.routeSizeLabel[route.size]}</span>
+              <span class="summary-detail">${t.summaryNotPlayed}</span>
+              <span class="summary-score">–</span>
+            </div>`;
+        }
+        const start = this.streetName(this.streetById.get(rec.startId)!);
+        const goal = this.streetName(this.streetById.get(rec.goalId)!);
+        const details: string[] = [];
+        if (rec.chainLength !== undefined) {
+          details.push(
+            rec.reached
+              ? t.summaryReached(rec.chainLength, rec.optimalSteps + 1)
+              : t.summaryNotReached(rec.remaining ?? 0)
+          );
+          details.push(t.summaryUseless(rec.uselessCount ?? 0));
+        }
+        return `
+          <div class="summary-row">
+            <span class="route-size">${i + 1}. ${t.routeSizeLabel[route.size]}</span>
+            <span class="summary-detail">
+              <span>${start} → ${goal}</span>
+              <span class="summary-sub">${details.join(' • ')}</span>
+            </span>
+            <span class="summary-score">${t.pointsLabel(rec.score)}</span>
+            <button type="button" class="btn" data-route="${i}">${t.routeViewBtn}</button>
+          </div>`;
+      })
+      .join('');
+    card.innerHTML = `
+      <div class="menu-header">
+        <h2>${t.summaryTitle} ${formatDayKey(key)}</h2>
+        <button type="button" class="btn" data-back>${t.backBtn}</button>
+      </div>
+      <div class="summary-list">${rows}</div>
+      <div class="summary-total">${t.summaryTotal(store.dayTotal(key), this.dailyMax())}</div>
+      <div class="daily-footer">
+        <span>🔥 ${t.streakLabel(store.currentStreak(key), store.bestStreak())}</span>
+        <button type="button" class="btn" data-nav="history">${t.historyBtn}</button>
+      </div>
+      <div class="daily-footer summary-teaser">${t.dailyTeaser}</div>
+    `;
+    card.querySelector('[data-back]')!.addEventListener('click', () => {
+      this.menuPage = 'home';
+      this.renderMenu();
+    });
+    this.bindDailyLinks(card);
+  }
+
   private renderHistoryPage(): void {
     const t = I18N[this.lang];
     const card = this.menuCardEl;
@@ -1219,13 +1322,11 @@ class KadutGame {
     const totals = days.map((d) => store.dayTotal(d));
     const avg = totals.length ? Math.round(totals.reduce((a, b) => a + b, 0) / totals.length) : 0;
     const best = totals.length ? Math.max(...totals) : 0;
-    const max = MAX_ROUTE_SCORE * ROUTES_PER_DAY;
     const rows = days
       .map((d) => {
-        const routes = store.data.daily[d].routes
-          .map((r) => (r?.status === 'done' ? t.pointsLabel(r.score) : '–'))
-          .join(' • ');
-        return `<div class="history-row"><span>${formatDayKey(d)}</span><span class="history-routes">${routes}</span><strong>${store.dayTotal(d)} / ${max}</strong></div>`;
+        const recs = store.data.daily[d].routes;
+        const routes = recs.map((r) => (r?.status === 'done' ? t.pointsLabel(r.score) : '–')).join(' • ');
+        return `<div class="history-row"><span>${formatDayKey(d)}</span><span class="history-routes">${routes}</span><strong>${store.dayTotal(d)} / ${MAX_ROUTE_SCORE * recs.length}</strong></div>`;
       })
       .join('');
     card.innerHTML = `
@@ -1238,7 +1339,7 @@ class KadutGame {
       <div class="history-list">${rows || `<div class="mode-desc">${t.historyEmpty}</div>`}</div>
     `;
     card.querySelector('[data-back]')!.addEventListener('click', () => {
-      this.menuPage = 'modes';
+      this.menuPage = 'home';
       this.renderMenu();
     });
   }
@@ -1280,8 +1381,8 @@ class KadutGame {
     return store.data.daily[this.activeDayKey]?.routes[this.activeRouteIdx] ?? null;
   }
 
-  private currentStreetId(rec: RouteRecord): number {
-    return rec.steps.length ? rec.steps[rec.steps.length - 1] : rec.startId;
+  private evaluate(rec: RouteRecord): RouteEvaluation {
+    return evaluateRoute(this.graph, rec.startId, rec.goalId, rec.steps);
   }
 
   private isKnownInDaily(id: number): boolean {
@@ -1293,7 +1394,7 @@ class KadutGame {
 
   /** Zoom so that the start, the goal and a shortest route between them fit on screen. */
   private fitViewToRoute(rec: RouteRecord): void {
-    const ids = new Set([rec.startId, rec.goalId, ...rec.steps, ...this.graph.shortestPath(rec.startId, rec.goalId)]);
+    const ids = new Set([rec.startId, rec.goalId, ...this.graph.shortestPath(rec.startId, rec.goalId)]);
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -1329,15 +1430,19 @@ class KadutGame {
     if (!rec) return;
     const t = I18N[this.lang];
     const done = rec.status === 'done';
-    const current = this.currentStreetId(rec);
+    const ev = this.evaluate(rec);
     const optimal = done ? new Set(this.graph.shortestPath(rec.startId, rec.goalId)) : new Set<number>();
-    const steps = new Set(rec.steps);
+    // While playing, every street joined to the start is green; at the end only the route itself.
+    const good = done ? new Set(ev.chain) : ev.connected;
+    const last = rec.steps[rec.steps.length - 1];
 
     for (const [id, g] of this.groupById) {
+      const typed = rec.steps.includes(id);
       g.classList.toggle('route-start', id === rec.startId);
       g.classList.toggle('route-goal', id === rec.goalId);
-      g.classList.toggle('route-step', steps.has(id) && id !== rec.goalId);
-      g.classList.toggle('route-current', !done && id === current);
+      g.classList.toggle('route-step', typed && good.has(id));
+      g.classList.toggle('route-loose', typed && !good.has(id));
+      g.classList.toggle('route-current', !done && id === last);
       g.classList.toggle('route-optimal', optimal.has(id));
     }
 
@@ -1351,19 +1456,14 @@ class KadutGame {
     this.setGuessControls(!done);
     this.revealBtn.hidden = done;
     this.nextBtn.hidden = !done;
-    if (done) {
-      const nextIdx = this.nextOpenRouteIdx();
-      this.nextBtn.textContent = nextIdx !== null ? t.nextRouteBtn : t.backToDailyBtn;
-    }
+    if (done) this.nextBtn.textContent = this.nextOpenRouteIdx() !== null ? t.nextRouteBtn : t.summaryBtn;
 
     if (this.dailyPrompt) {
       this.setPrompt(this.dailyPrompt.text(t), this.dailyPrompt.tone);
     } else if (done) {
       this.setPrompt(this.resultText(rec), rec.reached ? 'ok' : 'err');
-    } else if (rec.steps.length === 0) {
-      this.setPrompt(t.dailyStartPrompt(start, goal), '');
     } else {
-      this.setPrompt(t.dailyStepPrompt(this.streetName(this.streetById.get(current)!), goal), '');
+      this.setPrompt(t.dailyStartPrompt(start, goal), '');
     }
     this.updateTooltip();
   }
@@ -1388,19 +1488,20 @@ class KadutGame {
     if (!rec) return;
     const t = I18N[this.lang];
     const total = store.data.daily[this.activeDayKey]?.routes.length ?? ROUTES_PER_DAY;
-    let text = t.dailyHud(this.activeRouteIdx + 1, total, rec.steps.length, maxStepsFor(rec.optimalSteps));
+    let text = t.dailyHud(this.activeRouteIdx + 1, total, rec.steps.length, maxTypedFor(rec.optimalSteps));
     if (rec.status === 'done') text += ` • ${t.pointsLabel(rec.score)}`;
     this.scoreEl.textContent = text;
   }
 
   private resultText(rec: RouteRecord): string {
     const t = I18N[this.lang];
-    if (rec.reached) {
-      return `${t.dailyReachedMsg(rec.steps.length + 1, rec.optimalSteps + 1, rec.score)} ${t.dailyOptimalNote}`;
-    }
-    const remaining = this.graph.distance(this.currentStreetId(rec), rec.goalId);
-    const outOfSteps = rec.steps.length >= maxStepsFor(rec.optimalSteps) ? `${t.dailyOutOfStepsMsg} ` : '';
-    return `${outOfSteps}${t.dailyStoppedMsg(remaining, rec.score)} ${t.dailyOptimalNote}`;
+    const ev = this.evaluate(rec);
+    const parts: string[] = [];
+    if (!rec.reached && rec.steps.length >= maxTypedFor(rec.optimalSteps)) parts.push(t.dailyOutOfStepsMsg);
+    parts.push(rec.reached ? t.dailyReachedMsg(ev.chain.length, rec.optimalSteps + 1) : t.dailyStoppedMsg(ev.remaining));
+    if (ev.useless.length) parts.push(t.dailyPenaltyMsg(ev.useless.length, ev.useless.length * USELESS_PENALTY));
+    parts.push(t.dailyScoreMsg(rec.score), t.dailyOptimalNote);
+    return parts.join(' ');
   }
 
   private setDailyPrompt(text: (t: (typeof I18N)[Lang]) => string, tone: Tone): void {
@@ -1417,6 +1518,7 @@ class KadutGame {
     this.inputEl.select();
   }
 
+  /** Any street on the map may be typed; it is either joined to the route or loose for now. */
   private submitDailyStep(): void {
     const rec = this.activeRecord();
     if (!rec || rec.status !== 'playing') return;
@@ -1424,21 +1526,15 @@ class KadutGame {
     if (!raw) return;
     this.disarmEndRoute();
 
-    const id = this.nameIndex.get(this.normalizeName(raw));
-    const currentId = this.currentStreetId(rec);
     // Names are looked up when the message is shown, in the language in use then.
     const nameOf = (sid: number) => this.streetName(this.streetById.get(sid)!);
-
+    const id = this.nameIndex.get(this.normalizeName(raw));
     if (id === undefined) {
       this.rejectDailyInput((t) => t.dailyUnknownMsg(raw));
       return;
     }
-    if (id === rec.startId || rec.steps.includes(id)) {
+    if (id === rec.startId || id === rec.goalId || rec.steps.includes(id)) {
       this.rejectDailyInput((t) => t.dailyAlreadyMsg(nameOf(id)));
-      return;
-    }
-    if (!this.graph.areNeighbours(currentId, id)) {
-      this.rejectDailyInput((t) => t.dailyNotAdjacentMsg(nameOf(id), nameOf(currentId)));
       return;
     }
 
@@ -1448,30 +1544,41 @@ class KadutGame {
     g?.classList.add('solved-flash');
     setTimeout(() => g?.classList.remove('solved-flash'), 650);
 
-    if (id === rec.goalId) {
-      this.finishRoute(true);
-    } else if (rec.steps.length >= maxStepsFor(rec.optimalSteps)) {
-      this.finishRoute(false);
-    } else {
-      store.save();
-      retroAudio.playCorrect();
-      this.dailyPrompt = null;
-      this.renderDailyRoute();
-      this.inputEl.focus();
+    const ev = this.evaluate(rec);
+    if (ev.reached) {
+      this.finishRoute();
+      return;
     }
+    if (rec.steps.length >= maxTypedFor(rec.optimalSteps)) {
+      this.finishRoute();
+      return;
+    }
+    store.save();
+    if (ev.connected.has(id)) {
+      retroAudio.playCorrect();
+      this.setDailyPrompt((t) => t.dailyAddedJoinedMsg(nameOf(id), ev.remaining), 'ok');
+    } else {
+      retroAudio.playSelect();
+      this.setDailyPrompt((t) => t.dailyAddedLooseMsg(nameOf(id)), '');
+    }
+    this.renderDailyRoute();
+    this.inputEl.focus();
   }
 
-  private finishRoute(reached: boolean): void {
+  private finishRoute(): void {
     const rec = this.activeRecord();
     if (!rec || rec.status === 'done') return;
-    const remaining = reached ? 0 : this.graph.distance(this.currentStreetId(rec), rec.goalId);
-    rec.reached = reached;
-    rec.score = scoreRoute(rec.optimalSteps, rec.steps.length, reached, remaining);
+    const ev = this.evaluate(rec);
+    rec.reached = ev.reached;
+    rec.score = scoreRoute(rec.optimalSteps, ev);
+    rec.chainLength = ev.chain.length;
+    rec.uselessCount = ev.useless.length;
+    rec.remaining = ev.remaining;
     rec.status = 'done';
     store.save();
     this.disarmEndRoute();
     this.dailyPrompt = null;
-    if (reached) retroAudio.playWin();
+    if (ev.reached) retroAudio.playWin();
     else retroAudio.playReveal();
     this.inputEl.value = '';
     this.renderDailyRoute();
@@ -1488,7 +1595,7 @@ class KadutGame {
       this.endRouteTimer = window.setTimeout(() => this.disarmEndRoute(), 3000);
       return;
     }
-    this.finishRoute(false);
+    this.finishRoute();
   }
 
   private disarmEndRoute(): void {
@@ -1511,7 +1618,7 @@ class KadutGame {
   private onNextRouteClick(): void {
     const next = this.nextOpenRouteIdx();
     if (next !== null) this.startDailyRoute(next);
-    else this.openMenu('modes');
+    else this.openMenu('summary');
   }
 }
 
