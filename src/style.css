@@ -18,6 +18,9 @@
   --assisted: #ea580c;
   --err: #dc2626;
   --select: #eab308;
+  --route-start: #2563eb;
+  --route-goal: #c026d3;
+  --route-optimal: #38bdf8;
 }
 
 * {
@@ -357,6 +360,178 @@ svg#map {
 .swatch.solved { background: var(--ok); }
 .swatch.assisted { background: var(--assisted); }
 .swatch.missed { background: var(--err); }
+.swatch.route-start { background: var(--route-start); }
+.swatch.route-goal { background: var(--route-goal); }
+.swatch.route-step { background: var(--ok); }
+.swatch.route-optimal { background: var(--route-optimal); }
+
+.legend-set {
+  display: contents;
+}
+
+.legend-set[hidden] {
+  display: none;
+}
+
+/* Daily challenge: route on the map */
+.daily-mode .street-group.route-optimal .street-halo {
+  stroke: var(--route-optimal);
+  stroke-width: 11;
+  opacity: 0.75;
+}
+
+.daily-mode .street-group.route-step .street-line {
+  stroke: var(--ok);
+  stroke-width: 4.2;
+}
+
+.daily-mode .street-group.route-start .street-line {
+  stroke: var(--route-start);
+  stroke-width: 5;
+}
+
+.daily-mode .street-group.route-goal .street-line {
+  stroke: var(--route-goal);
+  stroke-width: 5;
+}
+
+.daily-mode .street-group.route-current .street-halo {
+  stroke: var(--select);
+  opacity: 0.85;
+  animation: pulse-halo 1.1s infinite ease-in-out;
+}
+
+.daily-mode .street-group.solved-flash .street-line {
+  stroke-width: 6.5;
+}
+
+.route-markers {
+  pointer-events: none;
+}
+
+.route-marker circle {
+  stroke: var(--ink);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.route-marker.start circle { fill: var(--route-start); }
+.route-marker.goal circle { fill: var(--route-goal); }
+
+.route-marker text {
+  fill: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  font-family: inherit;
+}
+
+.route-pill {
+  background: var(--panel);
+  border: 2px solid var(--border);
+  box-shadow: 2px 2px 0 var(--border);
+  padding: 6px 9px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.route-pill .pill-start,
+.route-pill .pill-goal {
+  display: inline-block;
+  width: 16px;
+  text-align: center;
+  color: #ffffff;
+  font-weight: 800;
+  border: 1px solid var(--ink);
+}
+
+.route-pill .pill-start { background: var(--route-start); }
+.route-pill .pill-goal { background: var(--route-goal); }
+
+/* Daily challenge: menu */
+.daily-routes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.daily-route-row {
+  display: grid;
+  grid-template-columns: 92px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  border-top: 1px dashed var(--muted);
+  padding-top: 6px;
+}
+
+.route-size {
+  font-weight: 800;
+}
+
+.route-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.route-score {
+  font-weight: 800;
+}
+
+.daily-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.history-row {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  gap: 8px;
+  font-size: 12px;
+  border-top: 1px dashed var(--muted);
+  padding: 4px 0;
+}
+
+.history-routes {
+  color: var(--muted);
+}
+
+.nickname-controls {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.nickname-controls .guess-input {
+  width: 180px;
+}
+
+.player-id {
+  font-family: monospace;
+  color: var(--muted);
+}
+
+@media (max-width: 520px) {
+  .daily-route-row {
+    grid-template-columns: 1fr auto;
+  }
+  .daily-route-row .route-names {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
 
 .letter-hint {
   font-size: 13px;
@@ -621,6 +796,7 @@ svg#map {
 
 .hint-right {
   margin-left: auto;
+  pointer-events: none;
   font-size: 11px;
   color: var(--muted);
 }
@@ -637,4 +813,8 @@ svg#map {
   .guessbar {
     padding: 8px 10px;
   }
+}
+
+.btn[hidden] {
+  display: none;
 }

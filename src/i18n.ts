@@ -1,3 +1,4 @@
+import type { RouteSize } from './daily';
 import type { Lang } from './types';
 
 export interface Strings {
@@ -61,6 +62,49 @@ export interface Strings {
   sourcesScreenTitle: string;
   sourcesBody: string;
   streetsCountLabel: (n: number) => string;
+  // Daily challenge
+  mode2Title: string;
+  mode2Desc: string;
+  routeSizeLabel: Record<RouteSize, string>;
+  routePlayBtn: string;
+  routeContinueBtn: string;
+  routeViewBtn: string;
+  pointsLabel: (score: number) => string;
+  dailyTotalLabel: (score: number, max: number) => string;
+  streakLabel: (current: number, best: number) => string;
+  playerLabel: (name: string) => string;
+  anonymousPlayer: string;
+  historyBtn: string;
+  historyTitle: string;
+  historyEmpty: string;
+  historyStats: (days: number, average: number, best: number) => string;
+  nicknameLabel: string;
+  nicknamePlaceholder: string;
+  saveBtn: string;
+  savedMsg: string;
+  playerIdLabel: string;
+  routeStartLabel: string;
+  routeGoalLabel: string;
+  dailyHud: (route: number, total: number, streets: number, maxStreets: number) => string;
+  dailyStartPrompt: (start: string, goal: string) => string;
+  dailyStepPrompt: (current: string, goal: string) => string;
+  dailyUnknownMsg: (raw: string) => string;
+  dailyNotAdjacentMsg: (name: string, current: string) => string;
+  dailyAlreadyMsg: (name: string) => string;
+  dailyReachedMsg: (streets: number, optimal: number, score: number) => string;
+  dailyStoppedMsg: (remaining: number, score: number) => string;
+  dailyOutOfStepsMsg: string;
+  dailyOptimalNote: string;
+  dailyInputPlaceholder: string;
+  dailyEndBtn: string;
+  dailyEndConfirm: string;
+  nextRouteBtn: string;
+  backToDailyBtn: string;
+  dailyHelpHint: string;
+  legendStart: string;
+  legendGoal: string;
+  legendRoute: string;
+  legendOptimal: string;
 }
 
 export const I18N: Record<Lang, Strings> = {
@@ -125,6 +169,48 @@ export const I18N: Record<Lang, Strings> = {
     sourcesScreenTitle: 'LÄHTEET',
     sourcesBody: 'Kartta- ja katuaineisto perustuu Turun kaupungin avoimeen paikkatietoon (Trimble OGC API Features: kaupunginosat, keskilinjat, nimistö, rakennukset, vesialueet, viheralueet ja korkeuspisteet), lisenssi CC BY 4.0.',
     streetsCountLabel: (n) => `${n} katua`,
+    mode2Title: '2. Päivän haaste',
+    mode2Desc: 'Kulje kadulta toiselle kirjoittamalla risteävien katujen nimiä. Mitä lyhyempi reitti, sitä enemmän pisteitä. Jokaisen reitin saa pelata kerran, ja reitit vaihtuvat keskiyöllä.',
+    routeSizeLabel: { short: 'LYHYT', medium: 'KESKIPITKÄ', long: 'PITKÄ' },
+    routePlayBtn: 'PELAA',
+    routeContinueBtn: 'JATKA',
+    routeViewBtn: 'KATSO',
+    pointsLabel: (score) => `${score} p`,
+    dailyTotalLabel: (score, max) => `Tänään: ${score} / ${max} p`,
+    streakLabel: (current, best) => `Putki: ${current} pv • Paras: ${best} pv`,
+    playerLabel: (name) => `Pelaaja: ${name}`,
+    anonymousPlayer: 'Nimetön (nimimerkki asetuksissa)',
+    historyBtn: 'HISTORIA',
+    historyTitle: 'HISTORIA',
+    historyEmpty: 'Ei vielä pelattuja päiviä.',
+    historyStats: (days, average, best) => `Pelattuja päiviä: ${days} • Keskiarvo: ${average} p • Paras päivä: ${best} p`,
+    nicknameLabel: 'Nimimerkki',
+    nicknamePlaceholder: 'Kirjoita nimimerkki',
+    saveBtn: 'TALLENNA',
+    savedMsg: 'Tallennettu!',
+    playerIdLabel: 'Pelaaja-ID',
+    routeStartLabel: 'LÄHTÖ',
+    routeGoalLabel: 'MAALI',
+    dailyHud: (route, total, streets, maxStreets) => `REITTI ${route}/${total} • KATUJA ${streets}/${maxStreets}`,
+    dailyStartPrompt: (start, goal) => `Lähde kadulta ${start} kohti katua ${goal}. Kirjoita katu, joka risteää kadun ${start} kanssa.`,
+    dailyStepPrompt: (current, goal) => `Olet kadulla ${current}. Kirjoita seuraava risteävä katu (maali: ${goal}).`,
+    dailyUnknownMsg: (raw) => `Katua "${raw}" ei löydy kartalta.`,
+    dailyNotAdjacentMsg: (name, current) => `${name} ei risteä kadun ${current} kanssa.`,
+    dailyAlreadyMsg: (name) => `Olet jo kulkenut kadun ${name}.`,
+    dailyReachedMsg: (streets, optimal, score) => `PERILLÄ! Reittisi: ${streets} katua, lyhin mahdollinen: ${optimal} katua → ${score} p.`,
+    dailyStoppedMsg: (remaining, score) => `Reitti päättyi ${remaining === 1 ? '1 kadun' : `${remaining} kadun`} päähän maalista → ${score} p.`,
+    dailyOutOfStepsMsg: 'Katuja ei ole enää jäljellä.',
+    dailyOptimalNote: 'Sininen = yksi lyhimmistä reiteistä.',
+    dailyInputPlaceholder: 'Seuraava katu...',
+    dailyEndBtn: 'LOPETA REITTI',
+    dailyEndConfirm: 'VARMASTI?',
+    nextRouteBtn: 'SEURAAVA REITTI',
+    backToDailyBtn: 'PÄIVÄN HAASTE',
+    dailyHelpHint: 'Rulla: zoom • Raahaa: liikuta • Kirjoita risteävän kadun nimi',
+    legendStart: 'Lähtö',
+    legendGoal: 'Maali',
+    legendRoute: 'Reittisi',
+    legendOptimal: 'Lyhin reitti',
   },
   sv: {
     title: 'ÅBO // GATOR',
@@ -187,5 +273,47 @@ export const I18N: Record<Lang, Strings> = {
     sourcesScreenTitle: 'KÄLLOR',
     sourcesBody: 'Kart- och gatudata baseras på Åbo stads öppna geodata (Trimble OGC API Features: stadsdelar, mittlinjer, namnbestånd, byggnader, vattenområden, grönområden och höjdpunkter), licens CC BY 4.0.',
     streetsCountLabel: (n) => `${n} gator`,
+    mode2Title: '2. Dagens utmaning',
+    mode2Desc: 'Ta dig från en gata till en annan genom att skriva namnen på korsande gator. Ju kortare rutt, desto fler poäng. Varje rutt får spelas en gång, och rutterna byts vid midnatt.',
+    routeSizeLabel: { short: 'KORT', medium: 'MELLAN', long: 'LÅNG' },
+    routePlayBtn: 'SPELA',
+    routeContinueBtn: 'FORTSÄTT',
+    routeViewBtn: 'VISA',
+    pointsLabel: (score) => `${score} p`,
+    dailyTotalLabel: (score, max) => `Idag: ${score} / ${max} p`,
+    streakLabel: (current, best) => `Svit: ${current} d • Bästa: ${best} d`,
+    playerLabel: (name) => `Spelare: ${name}`,
+    anonymousPlayer: 'Anonym (smeknamn i inställningar)',
+    historyBtn: 'HISTORIK',
+    historyTitle: 'HISTORIK',
+    historyEmpty: 'Inga spelade dagar ännu.',
+    historyStats: (days, average, best) => `Spelade dagar: ${days} • Medel: ${average} p • Bästa dag: ${best} p`,
+    nicknameLabel: 'Smeknamn',
+    nicknamePlaceholder: 'Skriv ett smeknamn',
+    saveBtn: 'SPARA',
+    savedMsg: 'Sparat!',
+    playerIdLabel: 'Spelar-ID',
+    routeStartLabel: 'START',
+    routeGoalLabel: 'MÅL',
+    dailyHud: (route, total, streets, maxStreets) => `RUTT ${route}/${total} • GATOR ${streets}/${maxStreets}`,
+    dailyStartPrompt: (start, goal) => `Börja på ${start} och ta dig till ${goal}. Skriv en gata som korsar ${start}.`,
+    dailyStepPrompt: (current, goal) => `Du är på ${current}. Skriv nästa korsande gata (mål: ${goal}).`,
+    dailyUnknownMsg: (raw) => `Gatan "${raw}" finns inte på kartan.`,
+    dailyNotAdjacentMsg: (name, current) => `${name} korsar inte ${current}.`,
+    dailyAlreadyMsg: (name) => `Du har redan gått längs ${name}.`,
+    dailyReachedMsg: (streets, optimal, score) => `FRAMME! Din rutt: ${streets} gator, kortast möjliga: ${optimal} gator → ${score} p.`,
+    dailyStoppedMsg: (remaining, score) => `Rutten slutade ${remaining === 1 ? '1 gata' : `${remaining} gator`} från målet → ${score} p.`,
+    dailyOutOfStepsMsg: 'Inga gator kvar.',
+    dailyOptimalNote: 'Blått = en av de kortaste rutterna.',
+    dailyInputPlaceholder: 'Nästa gata...',
+    dailyEndBtn: 'AVSLUTA RUTT',
+    dailyEndConfirm: 'SÄKER?',
+    nextRouteBtn: 'NÄSTA RUTT',
+    backToDailyBtn: 'DAGENS UTMANING',
+    dailyHelpHint: 'Hjul: zoom • Dra: flytta • Skriv namnet på en korsande gata',
+    legendStart: 'Start',
+    legendGoal: 'Mål',
+    legendRoute: 'Din rutt',
+    legendOptimal: 'Kortaste rutt',
   },
 };
