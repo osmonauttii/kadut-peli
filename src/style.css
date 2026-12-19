@@ -229,9 +229,8 @@ svg#map {
   transition: stroke 0.12s ease;
 }
 
-.street-line.park {
-  stroke-width: 1.6;
-  stroke-dasharray: 3 3;
+.street-group.bridge {
+  pointer-events: none;
 }
 
 .street-group:hover .street-line {
