@@ -216,13 +216,20 @@ class KadutGame {
     const streetsG = document.createElementNS(SVG_NS, 'g');
     for (const s of mapData.streets) {
       const g = document.createElementNS(SVG_NS, 'g');
-      g.setAttribute('class', 'street-group');
       g.dataset.id = String(s.id);
 
-      const lineCls = s.kind === 'park' ? 'street-line park' : 'street-line';
+      if (s.kind === 'bridge') {
+        g.setAttribute('class', 'street-group bridge');
+        for (const d of s.paths) g.appendChild(createPath(d, 'street-line'));
+        this.groupById.set(s.id, g);
+        streetsG.appendChild(g);
+        continue;
+      }
+
+      g.setAttribute('class', 'street-group');
       for (const d of s.paths) {
         g.appendChild(createPath(d, 'street-halo'));
-        g.appendChild(createPath(d, lineCls));
+        g.appendChild(createPath(d, 'street-line'));
         g.appendChild(createPath(d, 'street-hit'));
       }
 
@@ -456,7 +463,7 @@ class KadutGame {
           : mode === 'single'
             ? new Set([singleCode])
             : new Set(ALL_DISTRICTS);
-    return mapData.streets.filter((s) => s.districts.some((d) => allowed.has(d))).length;
+    return mapData.streets.filter((s) => s.kind !== 'bridge' && s.districts.some((d) => allowed.has(d))).length;
   }
 
   private applyAreaFilter(): void {
@@ -466,7 +473,7 @@ class KadutGame {
     for (const s of mapData.streets) {
       const g = this.groupById.get(s.id);
       if (s.districts.some((d) => allowed.has(d))) {
-        this.activeStreetIds.add(s.id);
+        if (s.kind !== 'bridge') this.activeStreetIds.add(s.id);
         g?.classList.remove('outside-area');
       } else {
         g?.classList.add('outside-area');

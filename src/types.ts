@@ -6,7 +6,8 @@ export interface StreetFeature {
   sv: string;
   district: string;
   districts: string[];
-  kind: 'street' | 'park';
+  /** Bridges are drawn on the map but are never asked or selectable. */
+  kind: 'street' | 'bridge';
   cx: number;
   cy: number;
   paths: string[];
